@@ -21,8 +21,8 @@ export class CrystalField {
     this.surfaceVersion=-1;this.surfaceRecords=[];
     this.sortDirection=new THREE.Vector3();
     const random=rng(8401), cursor=new THREE.Object3D();
-    const aqua=new THREE.Color(0x14f9c7),ice=new THREE.Color(0x0a88fd);
-    const violet=new THREE.Color(0xa956ff),deep=new THREE.Color(0x4121e1);
+    const aqua=new THREE.Color(0x02ffce),ice=new THREE.Color(0x1689ff);
+    const violet=new THREE.Color(0xbd53ff),deep=new THREE.Color(0x3f1cdf);
     for(let id=0;id<this.game.grid.length;id++) {
       if(!this.game.grid[id]) continue;
       const k=Math.floor(id/(RULES.cells*RULES.cells)), rem=id%(RULES.cells*RULES.cells);
@@ -30,8 +30,9 @@ export class CrystalField {
       cursor.position.set(p.x,p.y,p.z);cursor.updateMatrix();
       // Continuous mineral veins across the seal; the lowest beds are amethyst.
       const vein=.46+.23*Math.sin(.43*p.x+.38*p.y)+.16*Math.sin(.57*p.y-.21*p.x+.56*k)+.32*(random()-.5);
-      const color=deep.clone().lerp(violet,vein).lerp(ice,Math.min(1,.03+k*.034+vein*.57));
-      color.lerp(aqua,Math.max(0,(vein-.48)*2.21)).multiplyScalar(.47+random()*.68);
+      const color=deep.clone().lerp(violet,Math.max(0,.83-.08*k+.24*Math.cos(.35*p.x)));
+      color.lerp(ice,THREE.MathUtils.smoothstep(vein+.038*k,.33,.85));
+      color.lerp(aqua,THREE.MathUtils.smoothstep(vein,.51,.93)).multiplyScalar(.76+random()*.42);
       this.records.push({id,p,k,ix:rem%RULES.cells,iy:Math.floor(rem/RULES.cells),matrix:cursor.matrix.clone(),color,alive:true});
     }
     this.byId=new Map(this.records.map(r=>[r.id,r]));

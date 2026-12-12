@@ -405,7 +405,10 @@ function handleEvent(event) {
     case 'serve': vfx.emit(event.x,event.y,event.z,28,true,'ice'); break;
     case 'pickup': vfx.emit(event.x,event.y,event.z,48,true,event.kind==='bind'?'pink':'gold'); chime('crystal',18); break;
     case 'barrier': world.sea.impact(event.x,event.y,game.time);vfx.emit(event.x,event.y,event.z,16,true,'ice');break;
-    case 'dragon': world.sea.impact(event.x,event.y,game.time,.55);vfx.emit(event.x, event.y, event.z, 23, true, 'pink'); chime('dragon'); break;
+    case 'dragon':
+      world.sea.impact(event.x,event.y,game.time,.68);
+      vfx.emit(event.x,event.y,event.z,reducedMotion ? 6 : 23,true,'gold');
+      chime('dragon');break;
     case 'wall': vfx.emit(event.x, event.y, event.z, 5, false, 'ice'); break;
     case 'floor': vfx.emit(event.x, event.y, event.z, 5, false, 'pink'); break;
     case 'miss':
@@ -462,6 +465,13 @@ function render(now) {
   } else frameMeter.reset();
 }
 
+function updateTrail(now){
+  if (game.state === 'playing' && now - lastMoteTime >= (reducedMotion ? 48 : 18)) {
+    vfx.emit(game.ball.x, game.ball.y, game.ball.z, 6, false, depthHeat(game.ball.z));
+    lastMoteTime = now;
+  }
+}
+
 let lastIdleFrame=-Infinity;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -504,10 +514,7 @@ function frame(now) {
     }
     if (steps >= 7) accumulator = 0;
     for (const event of game.drainEvents()) handleEvent(event);
-    if (game.state === 'playing' && now - lastMoteTime >= (reducedMotion ? 48 : 18)) {
-      vfx.emit(game.ball.x, game.ball.y, game.ball.z, 6, false, depthHeat(game.ball.z));
-      lastMoteTime = now;
-    }
+    updateTrail(now);
     const rise=releaseProgress();
     if(game.state==='won')updateCameras();
     if (rise > 0 && rise < 1 && now - lastWinBurst > 170 && !reducedMotion) {
@@ -533,6 +540,19 @@ if (new URLSearchParams(location.search).has('qa')) {
     isolation(mode=0){
       world.crystals.material.uniforms.uIsolation.value=mode;
       lastSideFrame=-1e5;
+    },
+    // Drive real fixed steps without wall time while a QA camera is stopped.
+    advance(steps){
+      if(!renderSuspended || paused || opening.active)return;
+      const events=[];
+      for(let i=0;i<steps;i++){
+        game.step(1/120);
+        for(const event of game.drainEvents()){handleEvent(event);events.push(event.type);}
+        updateTrail(game.time*1000);
+        vfx.update(1/120,renderer.getPixelRatio());
+      }
+      this.refresh();
+      return events;
     },
     get assetsReady(){return assetsReady;},
     get paused() { return paused; },

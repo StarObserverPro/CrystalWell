@@ -1,10 +1,10 @@
-# Crystal Well gameplay contract (v0.7.1)
+# Crystal Well gameplay contract (v0.7.2)
 
-See the [opening and occlusion notes](AWAKENING.md) and the [v0.7 rendering baseline](PRISM.md). The v0.6 face placement, 30° nose-down ear-axis rotation and the exact contact samples remain in use. Rendering uses a lighter, separately baked mesh. The ten-part crystal rim and broad ocean remain visual scenery. The collision disk still ends at the well wall.
+See the [profile and impact notes](DRAGON-RESPONSE.md), [opening and occlusion notes](AWAKENING.md) and the [v0.7 rendering baseline](PRISM.md). The v0.6 face placement and 30° nose-down ear-axis rotation form the bind pose. The current profile adjustment applies once on load to both the drawing mesh and the source contact samples. Rendering uses a lighter, separately baked mesh. The ten-part crystal rim and broad ocean remain visual scenery. The collision disk still ends at the well wall.
 
 ## Player-facing experience
 
-On first launch in landscape, a separate orthographic camera frames the existing dragon beside the title 水晶之井. The simulation clock stays still. A press or tap skips the shot and leaves the ball held. Reduced motion uses a short, still view. A restart bypasses this sequence.
+On first launch in landscape, a separate orthographic camera frames the existing dragon beside the title 水晶之井. The eyes open under a passing light and a cut jewel turns above the title. The simulation clock stays still. A press or tap skips the shot and leaves the ball held. Reduced motion uses a short, still view. A restart bypasses this sequence.
 
 Almost no explanatory text. All visible buttons, numbers, life crystals, progress clusters, effect symbols and portrait prompt are three-dimensional models. Transparent DOM controls exist for accessibility and input only. No fine outlines, wireframes or SVG HUD.
 
@@ -14,7 +14,9 @@ Desktop and phone landscape only. The primary orthographic camera is tilted 20°
 
 The well radius is 9.72. A 20×20 grid clipped to radius 9.1 holds eight crystal layers with 1,892 occupied cells. The front (-Y) has a connected notch across several layers. The lowest layer has a recess over the moving dragon's brow.
 
-The circular shield is at Z=10.55, 6.07 units above the highest crystal face. It has a base radius of 1.32 and moves in XY. Upward balls that contact it rebound downward. Missing the opening costs one of three lives. Well-wall and floor bounces are safe. The fitted facial core is approximately 15.55 units across the 19.44-unit opening, excluding decorative appendages. A coarse moving height field sampled from the imported mesh handles collisions.
+The circular shield is at Z=10.55, 6.07 units above the highest crystal face. It has a base radius of 1.32 and moves in XY. Upward balls that contact it rebound downward. Missing the opening costs one of three lives. Well-wall and floor bounces are safe. The original 15.55-unit face width across the 19.44-unit opening remains a framing reference. The face tapers locally along the eye axis. A 30 Hz height field built from 3,359 tagged samples handles contact, with the same time-based rotation and weighted downward offset used by the visible brow.
+
+The incoming normal velocity sets recoil strength. The head dips over 115 ms and counterturns slightly before returning to the idle motion within 880 ms. Impacts less than 90 ms apart share the existing flinch. A sea hit bypasses this response. A dragon hit keeps the ordinary reflection and speed rules. The changed contour and pose can affect subsequent trajectories.
 
 Local fracture, periodic resonance and a small final collapse remove crystals. Victory requires zero crystals, followed by the full dragon's rise. The restart model waits until the reveal animation has been shown.
 
@@ -38,6 +40,6 @@ The main canvas respects device density up to 1.6 on desktop and 1.65 on touch, 
 
 Each camera filters and sorts exposed bricks independently. Breaking a brick invalidates both lists and the 20 by 20 coverage texture, which drives the soft shadow on the dragon. The single-pass facet shader approximates internal reflections. A shared periodic texture supplies ocean slopes, cloud detail and moving light. The 3D HUD and both cameras use the same renderer.
 
-During play, camera projection and depth cues belong to the gameplay contract. Once play begins, only victory allows the cameras to leave their orbit to show the whole dragon and its face. Reset must restore framing, shadow coverage and input. The visible dragon is a simplification. Collisions use the original face samples, independently verified against the source sculpt.
+During play, camera projection and depth cues belong to the gameplay contract. Once play begins, only victory allows the cameras to leave their orbit to show the whole dragon and its face. Reset must restore framing, shadow coverage and input. The visible dragon is a simplification. The raw contact samples are verified against the source sculpt before applying the shared profile and pose.
 
 Earlier [v0.6](V06-MATTE-SEA-PERFORMANCE.md), [v0.3](V03-GAMEPLAY-AND-ART.md) and [v0.2](VISUAL-REVISION.md) notes are historical.

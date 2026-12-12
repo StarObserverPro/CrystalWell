@@ -2,7 +2,7 @@
 
 An eight-layer 3D brick breaker for desktop and landscape touch screens. Guide a circular shield over the well, strike crystals, collect rising spells and free the dragon. The left view is for aiming. The right view shows how far the ball has to travel before it reaches you.
 
-![The opening portrait of the dragon](docs/prism/awakening.webp)
+![The dragon waking at the mouth of the well](docs/prism/waking.webp)
 
 ## Play
 
@@ -25,6 +25,10 @@ python3 -m http.server 8000 -d dist
 Open [localhost:8000](http://localhost:8000). Deploy the complete `dist` directory together. The entry page, fingerprinted game bundle including Three.js and baked dragon have no external runtime dependencies. Keep `.openai/hosting.json` in the Site source.
 
 Run `npm run offline` to create `artifacts/CrystalWell.html`. This is a separate, self-contained edition you can open directly from disk. For development, serving the repository root also works. The unbundled entry loads Three.js 0.187.0 from jsDelivr.
+
+## v0.7.2 · When the ball reaches the dragon
+
+The dragon opens its eyes as light travels down its forehead. The muzzle tapers more than the brow. A direct hit dips the head, a sideways hit adds a turn, and the eyes briefly narrow. The apparent depth of each crystal changes with the viewing angle. [Profile, impact timing, crystal cuts and verification](docs/DRAGON-RESPONSE.md).
 
 ## v0.7.1 · Seeing the dragon and tracking the ball
 

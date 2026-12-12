@@ -44,19 +44,52 @@ export function nodAroundEars(point,weight=1) {
   return point.map((n,i)=>n+weight*(v[i]*(c-1)+cross[i]*s+a[i]*d*(1-c)));
 }
 export function fitDragonPoint(x,y,z) {return nodAroundEars(priorFit(x,y,z),headWeight(x,y,z));}
+// Work across the eye line of the posed sculpt. A world-X scale would also
+// squash the antlers, move the nose off the bridge and slim the entire coil.
+const acrossX=.982, acrossY=.189;
+export const faceSide=(x,y)=>(x+.334)*acrossX+(y-.254)*acrossY;
+function inset(x,y,w) {
+  const side=faceSide(x,y),fore=(x+.334)*acrossY-(y-.254)*acrossX;
+  const r=Math.abs(side);
+  const gain=(.59+.41*smooth(-.5,4.5,fore)+.13*smooth(3,6,r))
+    *(1-.65*smooth(6.5,12,r))*(1-.7*smooth(2,8,-fore));
+  return .095*w*side*gain;
+}
+export function refineProfile(x,y,z,w) {
+  const amount=inset(x,y,w);
+  return [x-acrossX*amount,y-acrossY*amount,z];
+}
+// Inverse transpose of I - across ⊗ grad(inset), preserving the baked
+// high-resolution normal field. Evaluated once per vertex at load time.
+export function refineNormal(x,y,w,nx,ny,nz) {
+  const h=.01;
+  const dx=(inset(x+h,y,w)-inset(x-h,y,w))/(2*h);
+  const dy=(inset(x,y+h,w)-inset(x,y-h,w))/(2*h);
+  const k=(nx*acrossX+ny*acrossY)/(1-dx*acrossX-dy*acrossY);
+  nx+=dx*k;ny+=dy*k;
+  const len=Math.hypot(nx,ny,nz)||1;
+  return [nx/len,ny/len,nz/len];
+}
+
 export function headAngles(t) {
   return { pitch:Math.sin(t*1.72)*.032, yaw:Math.sin(t*1.37+.4)*.049,
     roll:Math.sin(t*.91+.8)*.013 };
 }
 /** Column-major rotation, Rz * Ry * Rx. Shared verbatim by shader and collision samples. */
-export function headRotation(t) {
-  const a=headAngles(t),cx=Math.cos(a.pitch),sx=Math.sin(a.pitch),
+export function headRotation(t,reaction) {
+  const a=headAngles(t);
+  if(reaction) {
+    a.pitch-=.045*reaction.nod;
+    a.yaw+=.016*reaction.turn;
+    a.roll+=.083*reaction.turn;
+  }
+  const cx=Math.cos(a.pitch),sx=Math.sin(a.pitch),
     cy=Math.cos(a.yaw),sy=Math.sin(a.yaw),cz=Math.cos(a.roll),sz=Math.sin(a.roll);
   return [cz*cy,sz*cy,-sy, cz*sy*sx-sz*cx,sz*sy*sx+cz*cx,cy*sx,
     cz*sy*cx+sz*sx,sz*sy*cx-cz*sx,cy*cx];
 }
-export function moveHeadPoint(x,y,z,w,m) {
+export function moveHeadPoint(x,y,z,w,m,drop=0) {
   const p=NECK_PIVOT,dx=x-p[0],dy=y-p[1],dz=z-p[2];
   return [x+w*(m[0]*dx+m[3]*dy+m[6]*dz-dx),
-    y+w*(m[1]*dx+m[4]*dy+m[7]*dz-dy),z+w*(m[2]*dx+m[5]*dy+m[8]*dz-dz)];
+    y+w*(m[1]*dx+m[4]*dy+m[7]*dz-dy),z+w*(m[2]*dx+m[5]*dy+m[8]*dz-dz-drop)];
 }

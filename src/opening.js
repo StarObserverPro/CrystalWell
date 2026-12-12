@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { keystone } from './keystone.js';
 import { DRAGON_FIT } from './dragon-anatomy.js';
 
 // The title shares the actual sculpt, lighting, sea and render target with play.
@@ -14,6 +15,8 @@ export class Opening {
     this.world=world;
     this.app=app;
     this.title=app.querySelector('#inscription');
+    this.jewel=keystone();
+    world.scene.add(this.jewel);
     this.camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,260);
     this.camera.layers.enable(1);
     this.short=short;
@@ -47,18 +50,21 @@ export class Opening {
     world.portrait.value=light;
     world.sea.update(t,1-water);
     world.showSeal(seal,smooth(p,.78,.985),smooth(p,.91,1));
-    this.title.style.opacity=String(1-smooth(p,.405,.595));
-    this.title.firstElementChild.style.transform='translate('+(-50-17*smooth(p,.41,.61))+'%,-50%)';
+    const titleOpacity=1-smooth(p,.405,.595);
+    this.title.style.opacity=String(titleOpacity);
+    const offset=17*smooth(p,.41,.61);
+    this.jewel.userData.place(w,h,p,titleOpacity,offset);
+    this.title.firstElementChild.style.transform='translate('+(-50-offset)+'%,-50%)';
 
     // Begin beside the title. The final frustum is exactly the main view,
     // extended to the right until the cached side view has slid into place.
-    const span=width*Math.max(2.02,3.27/aspect)*mix(1,1.087,turn);
+    const span=width*Math.max(2.15,3.39/aspect)*mix(1,.98,turn);
     const vh=mix(span,main.top-main.bottom,ease),vw=vh*aspect;
-    const eyeX=mix(.718,left/(2*w),ease);
+    const eyeX=mix(.744,left/(2*w),ease);
     c.left=-eyeX*vw;c.right=c.left+vw;
-    c.top=mix(.49*span,main.top,ease);c.bottom=c.top-vh;
+    c.top=mix(.505*span,main.top,ease);c.bottom=c.top-vh;
     c.updateProjectionMatrix();
-    c.quaternion.setFromEuler(this.euler.set(.38-.1*turn,.10-.13*turn,.66-.19*turn,'ZYX'));
+    c.quaternion.setFromEuler(this.euler.set(.404-.135*turn,.095-.135*turn,.622-.154*turn,'ZYX'));
     c.quaternion.slerp(main.quaternion,ease);
     this.home.copy(forward).applyQuaternion(main.quaternion).multiplyScalar(-36).add(main.position);
     this.pivot.copy(gaze).lerp(this.home,ease);
@@ -71,6 +77,7 @@ export class Opening {
   finish() {
     if(!this.active)return;
     this.active=false;
+    this.jewel.visible=false;
     this.world.showSeal(1,1,1);
     this.world.portrait.value=0;
     this.world.update(0,this.world.game.time);

@@ -1,6 +1,6 @@
 {
   "name": "crystal-well",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "type": "module",
   "description": "Crystal Well — a magical 3D brick-breaker inside a crystal-filled well",

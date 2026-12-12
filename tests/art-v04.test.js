@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { restartOutline } from '../src/symbol-shapes.js';
 import { composition } from '../src/composition.js';
 import { installDragonSurface,dragonBrow } from '../src/dragon-shape.js';
+import { DragonResponse } from '../src/dragon-response.js';
 import { AdventureGame } from '../src/gameplay.js';
 import { RULES, brickPosition } from '../src/physics.js';
 import { fitDragonPoint,headWeight,isFaceCore } from '../src/dragon-anatomy.js';
@@ -74,12 +75,22 @@ test('the imported brow has room under the lowered seal and the stage can be cle
   const reach=RULES.brickHalf+RULES.ballRadius;
   const offsets=[-1,-2/3,-1/3,0,1/3,2/3,1].map(offset=>offset*reach);
   let clearance=Infinity;
-  for(let time=0;time<=24;time+=.37){
+  function sample(time,response) {
     for(const {x,y,z} of lowestBricks)for(const dx of offsets)for(const dy of offsets){
-      const brow=dragonBrow(x+dx,y+dy,time);
+      const brow=dragonBrow(x+dx,y+dy,time,response);
       clearance=Math.min(clearance,z-RULES.brickHalf-brow.z);
     }
   }
+  for(let time=0;time<=24;time+=.37)sample(time);
+  // Maximum lateral flinches, a central hit, and the smaller counterturn.
+  for(const x of [-6,0,6])for(const age of [.12,.47,.65]){
+    for(let time=0;time<=24;time+=process.env.CW_DRAGON_SWEEP ? .37 : 3.33){
+      const response=new DragonResponse();
+      response.strike(time-age,x,0,-6,RULES.ballSpeed,RULES.ballSpeed);
+      sample(time,response);
+    }
+  }
+  if(process.env.CW_DRAGON_SWEEP)console.log('Minimum sampled brow clearance',clearance);
   assert.ok(clearance>=2*RULES.ballRadius && clearance<1,
     `smallest sampled passage above the sculpt is ${clearance} world units`);
   for(let i=0;i<120*1200&&g.state!=='won'&&g.state!=='lost';i++){

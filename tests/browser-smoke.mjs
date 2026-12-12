@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import { checkEntrance,checkDepthOrder } from './entrance-browser.mjs';
+import { checkDragon } from './dragon-browser.mjs';
 import { checkTouchPad } from './touch-pad-browser.mjs';
 import { RULES, brickPosition } from '../src/physics.js';
 const built=process.env.CRYSTAL_DIST==='1';
@@ -181,6 +182,7 @@ try{
   assert.ok(metrics.penumbra.outer>0&&metrics.penumbra.reset);
   // Screen-space aiming after substantial orbit.
   metrics.intro=await checkEntrance(page);
+  metrics.dragonImpact=await checkDragon(page);
   const xy=await page.evaluate(()=>{const q=window.__crystalWell;q.game.time=68;q.refresh();const V=q.topCamera.position.constructor,p=new V(2,-3,10.55).project(q.topCamera),r=document.querySelector('#main-panel').getBoundingClientRect();return {x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};});
   await page.mouse.move(xy.x,xy.y);const aim=await page.evaluate(()=>window.__crystalWell.game.shield);
   assert.ok(Math.abs(aim.targetX-2)<.025&&Math.abs(aim.targetY+3)<.025);

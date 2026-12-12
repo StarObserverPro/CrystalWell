@@ -54,7 +54,7 @@ body { user-select:none; -webkit-user-select:none; touch-action:none; }
 #inscription {
   position:absolute; inset:0; z-index:8; pointer-events:none;
   display:none; color:#faebbc;
-  background:linear-gradient(90deg,#020719bd 0%,#08132a67 36%,transparent 61%);
+  background:linear-gradient(90deg,#02071948 0%,#08132a07 26%,transparent 61%);
 }
 #app.opening #inscription { display:block; }
 #app.opening :is(#main-panel,#side-panel,.hit-target),
@@ -64,9 +64,9 @@ body { user-select:none; -webkit-user-select:none; touch-action:none; }
   background:radial-gradient(ellipse at 68% 47%,#113855,#080d25 50%,#03091a);
 }
 .wordmark {
-  position:absolute; top:49%; left:25%; transform:translate(-50%,-50%);
-  font-size:min(8.3vw,15.4vh);
-  filter:drop-shadow(0 2px 4px #020917) drop-shadow(0 0 18px #054169);
+  position:absolute; top:52%; left:23.7%; transform:translate(-50%,-50%);
+  font-size:min(8.05vw,15vh);
+  isolation:isolate;
 }
 .wordmark h1 {
   font:700 1em/1.25 "Well Inscription","Songti SC",serif;
@@ -74,7 +74,7 @@ body { user-select:none; -webkit-user-select:none; touch-action:none; }
   background:linear-gradient(112deg,transparent 34%,#fffce0b5 48%,transparent 62%) 165% 50% / 260% 100% no-repeat,
     linear-gradient(178deg,#b97b45 1%,#fff6c7 24%,#fffce1 39%,#efc375 58%,#ecc177 67%,#fff5c8 79%,#ca7d3b 92%);
   background-clip:text; -webkit-background-clip:text; color:transparent;
-  filter:drop-shadow(0 .019em .002em #81532d) drop-shadow(0 .032em .024em #020c1f);
+  filter:drop-shadow(0 .019em .002em #81532d) drop-shadow(0 .032em .024em #020c1f) drop-shadow(0 2px 4px #020917) drop-shadow(0 0 18px #054169);
 }
 .wordmark i {
   display:block; position:relative; margin:auto; width:91%; height:1px;
@@ -90,13 +90,30 @@ body { user-select:none; -webkit-user-select:none; touch-action:none; }
 .wordmark i::after {
   background:none; width:.19em; height:.19em; border-color:#c69458; box-shadow:none;
 }
+.wordmark i:first-child {width:77%;opacity:.82;}
+.wordmark i:first-child::before {width:.055em;height:.055em;background:#fff1ac;}
+.wordmark i:first-child::after {display:none;}
 .wordmark i:last-child { width:62%; font-size:.72em; }
+.wordmark::before,.wordmark::after {
+  content:"";position:absolute;top:50%;left:50%;border-radius:50%;
+  border:max(.8px,.007em) solid #e6c17a85;
+  transform:translate(-50%,calc(-50% - 1.48em)) rotate(-19deg);
+  width:1.34em;height:.35em;
+}
+.wordmark::before {
+  width:.84em;height:.84em;
+  border-color:#ffdb8a26 #ffdb8ac4 #ffdb8a26 #ffdb8ac4;
+  transform:translate(-50%,calc(-50% - 1.48em));
+  background:radial-gradient(ellipse,transparent 37%,#56d7fb16 64%,transparent);
+  box-shadow:0 0 .32em #36d7fa33;
+}
+.wordmark::after {border-color:transparent #ffde8f94 #ffeea9c2 #ffde8f94;}
 @media (prefers-reduced-motion:no-preference) {
   .ready .wordmark h1 {animation:gild 1.85s ease-in-out both;}
   @keyframes gild {to{background-position:-65% 50%,0 0;}}
 }
 @media (max-aspect-ratio: 5/4) {
-  .wordmark {left:23%;font-size:7.5vw;}
+  .wordmark {left:23%;font-size:7.4vw;}
 }
 @media (orientation:portrait) {
   #app.ready #inscription { display:none; }

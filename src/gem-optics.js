@@ -49,12 +49,13 @@ export function opticalCrystal(environment,clock,tracking) {
       uniform sampler2D uSky;uniform float uTime;
       varying vec3 p,n;
       varying vec2 cut;
-      vec3 sky(vec3 d){
+      vec2 skyUv(vec3 d){
         vec2 uv=vec2(atan(d.y,d.x)*.159155+.5,asin(clamp(d.z,-1.,1.))*.31831+.5);
-        return texture2D(uSky,uv).rgb;
+        return uv;
       }
       void main(){
-        vec3 N=normalize(n),V=normalize(cameraPosition-p);
+        vec3 N=normalize(n);
+        vec3 V=isOrthographic?vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]):normalize(cameraPosition-p);
         float f=clamp(dot(N,V),0.,1.);
         float fresnel=.05+.92*pow(1.-f,4.);
         float a=atan(p.y,p.x),r=length(p.xy);
@@ -66,20 +67,23 @@ export function opticalCrystal(environment,clock,tracking) {
         vec3 back=normalize(vec3(radial.xy*(.44-.96*step(.5,across)),-.66)+
           vec3(-radial.y,radial.x,0.)*(fold-.5));
         vec3 inner=reflect(T,back);
-        vec3 softbox=sky(R);
-        vec3 fire=sky(inner);
+        // A small continuous drift brings the strip lights over successive cuts.
+        // Channel offsets grow obliquely, using one existing HDR atlas only.
         float path=.85/max(.31,abs(dot(T,back)));
-        vec3 hue=mix(vec3(.012,.32,.58),vec3(.125,.034,.54),.5+.5*sin(a*3.+r*1.7));
+        vec2 drift=vec2(.035*sin(uTime*.49),.017*cos(uTime*.71));
+        vec3 softbox=texture2D(uSky,skyUv(R)+drift).rgb;
+        vec2 center=skyUv(inner)-drift*.81;
+        vec2 offset=vec2(.0019,.0006)*path*(1.12-f*.74);
+        vec3 fire=vec3(texture2D(uSky,center-offset).r,texture2D(uSky,center).g,texture2D(uSky,center+offset).b);
+        vec3 hue=mix(vec3(.005,.41,.62),vec3(.138,.023,.65),.5+.5*sin(a*3.+r*1.7));
         vec3 trans=exp(-(1.-hue)*path*.68);
         float panel=.5+.5*sin(15.*R.x-6.*R.y+R.z*11.);
         float seam=abs(fract(across*1.+.5)-.5);
         float facet=pow(max(0.,1.-seam*3.),8.);
         float core=.5+.5*cos(a*20.-uTime*.45+3.*slope);
         float flash=pow(max(0.,cos(a*4.+uTime*.38)),36.);
-        float ray=sin(4.8*inner.x-7.*inner.y+2.*inner.z+t*10.);
-        vec3 prism=1.-smoothstep(vec3(.025),vec3(.16),abs(vec3(ray)-vec3(.19,.06,-.07)));
-        vec3 col=hue*(.11+.43*panel+.23*core)+trans*fire*.62+softbox*(.18+fresnel*.75);
-        col+=prism*(.035+.14*panel)+vec3(.12,.63,1.)*(facet*(.12+core*.82)+fresnel*.58);
+        vec3 col=hue*(.11+.43*panel+.23*core)+trans*fire*.67+softbox*(.155+fresnel*.68);
+        col+=vec3(.12,.63,1.)*(facet*(.12+core*.82)+fresnel*.58);
         col+=vec3(.72,.91,1.)*flash*(.15+facet+.45*panel);
         float lip=1.-smoothstep(.012,.055,abs(r-9.87));
         col+=vec3(.23,.86,1.)*lip*.92;

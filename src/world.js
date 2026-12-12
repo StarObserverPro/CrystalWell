@@ -106,7 +106,7 @@ export class CrystalWorld extends CrystalField {
     this.predictor.visible=aim>0;
     this.predictor.material.uniforms.uAlpha.value=aim*.8;
     this.predictor.scale.setScalar(1+.05*Math.sin(t*6));
-    this.dragon.userData.update(t,rise);
+    this.dragon.userData.update(t,rise,g.dragonResponse.at(t));
     const color=this.heatColor; color.setRGB(...depthHeat(this.game.ball.z),THREE.SRGBColorSpace);
     this.ball.material.uniforms.uColor.value.copy(color);
     this.ballHalo.material.color.copy(color);this.ballHalo.material.opacity=.44;

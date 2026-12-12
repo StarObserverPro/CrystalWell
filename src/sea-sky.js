@@ -76,19 +76,29 @@ export function nightSky(texture,clock,portrait){
         col+=vec3(.018,.115,.17)*mist*(.2+cloud);
         col*=1.-smoothstep(.27,.88,length(vUv-.5))*.86;
         if(isOrthographic && uPortrait>0.){
-          // Engraved aureole, measured in screen heights so it stays circular on a phone.
+          // A dark lunar disk surrounded by thin, broken gold filigree.
+          // Keep the halo truly circular under a changing frustum.
           float aspect=projectionMatrix[1][1]/projectionMatrix[0][0];
-          vec2 q=(vUv-vec2(.718,.51))*vec2(aspect,1.);
-          q*=max(1.,1.56/aspect);
-          float r=length(q),a=atan(q.y,q.x);
-          float d=abs(r-.414),f=max(.0007,fwidth(r));
-          float hair=1.-smoothstep(0.,f*1.5,min(d,abs(d-.023)));
-          float rays=(1.-smoothstep(0.,.014,d))*pow(.5+.5*cos(144.*a),8.);
-          float star=pow(.5+.5*cos(12.*a+3.14159),215.)*exp(-d*34.);
-          vec3 pool=vec3(.022,.235,.29)*exp(-r*r*4.);
-          pool+=vec3(.055,.34,.52)*exp(-d*18.);
-          pool+=vec3(.98,.67,.30)*(.69*hair+.61*rays+1.4*star);
-          col=col*(1.-.46*uPortrait)+pool*uPortrait;
+          vec2 q=(vUv-vec2(.744,.495))*vec2(aspect,1.)*max(1.,1.56/aspect);
+          float r=length(q),ang=atan(q.y,q.x);
+          float sd=r-.401,d=abs(sd),px=max(.00054,fwidth(r));
+          float sun=.5+.5*cos(ang-2.54-uTime*.13);
+          float ray=texture2D(uTide,vec2(.47*cos(ang),.47*sin(ang))+.48+r*.07-uTime*.009).b;
+          float corona=exp(-d*16.)*(.26+ray*ray*2.);
+          float hair=1.-smoothstep(0.,px*1.45,min(d,abs(sd+.017)));
+          float engraving=abs(sd-.017-.011*cos(24.*ang+uTime*.21));
+          float lace=(1.-smoothstep(0.,px*1.24,engraving))*smoothstep(-.7,.1,cos(12.*ang+.105*uTime));
+          float studs=pow(.5+.5*cos(48.*ang+uTime*.42),14.)*exp(-abs(sd-.006)*280.);
+          float flare=pow(.5+.5*cos(8.*ang+uTime*.42),175.)*exp(-d*53.);
+          float grain=texture2D(uTide,p*1.09+vec2(.012,.031)*uTime).a;
+          vec3 dust=vec3(1.85,.89,.23)*grain*grain*grain;
+          vec3 gold=vec3(1.23,.685,.205);
+          vec3 pool=mix(vec3(.018,.023,.16),vec3(.007,.23,.29),sun)*exp(-r*r*3.);
+          pool+=mix(vec3(.1,.065,.32),vec3(.004,.28,.42),sun)*corona;
+          pool+=gold*(.9*hair+.64*lace+.85*studs+2.*flare)*(.23+.77*ray+.47*sun);
+          pool+=vec3(.87,.5,.21)*exp(-d*123.)*sun*sun;
+          pool+=dust*(.38+1.42*sun)*smoothstep(.25,.55,r);
+          col=mix(col,col*.54+pool,uPortrait);
         }
         if(!isOrthographic){
           col*=.30;

@@ -3,7 +3,7 @@ import { viewClearance } from './flight-optics.js';
 import { RULES } from './physics.js';
 
 /**
- * An emerald cut in face coordinates. The four pavilion slopes, beveled girdle
+ * An emerald cut in face coordinates. The pavilion slopes, octagonal girdle
  * and reflected back edges are shading features. Physics still owns the box.
  * The contract is one surface draw per view, including after a fracture.
  */
@@ -47,50 +47,69 @@ export function makeCrystalMaterial(tracking) {
       uniform float uTime,uSide,uIsolation,uSeal;
       uniform vec4 uStrike;
       uniform vec3 uBall;
-      float cut(vec2 p){return max(max(p.x,p.y),.533*(p.x+p.y)+.05);}
+      float cut(vec2 p){return max(max(p.x,p.y),.595*(p.x+p.y));}
       void main(){
-        vec2 uv=vFace, q=abs(uv);
-        float f=max(fwidth(uv.x),fwidth(uv.y));
+        vec2 uv=vFace,q=abs(uv);
         float d=cut(q);
-        float aa=clamp(f*.7,.015,.21);
-        float outline=1.-smoothstep(.97-aa,1.+aa,d);
+        float aa=clamp(.56*max(fwidth(uv.x),fwidth(uv.y)),.012,.19);
+        float outline=1.-smoothstep(.98-aa,1.+aa,d);
         if(outline<.01)discard;
-        float stepCut=smoothstep(.67-aa,.7+aa,d);
-        float bevel=smoothstep(.88-aa,.93+aa,d);
+        // One large table, four side steps and four shorter corner steps.
+        float corner=step(max(q.x,q.y),.595*(q.x+q.y));
         vec2 facet=q.x>q.y?vec2(sign(uv.x),0.):vec2(0.,sign(uv.y));
-        if(.533*(q.x+q.y)+.05>max(q.x,q.y))facet=sign(uv)*.707;
-        vec2 back=uv+vShift*.86+(vSeed-.5)*.16;
-        vec2 inner=abs(back);
-        float exitFace=cut(inner);
-        // Internal image shifted by the viewing ray, with a dark return face
-        // beside a thin, spectrally split reflection of the back bevel.
-        float path=clamp(1.24-.62*exitFace,.27,1.24);
-        float inside=smoothstep(.70-aa,.80+aa,exitFace);
-        vec3 reflection=1.-smoothstep(vec3(.008),vec3(.055+aa),
-          abs(vec3(exitFace)-vec3(.85,.80,.75)));
-        float table=.76+.24*back.y;
+        facet=mix(facet,sign(uv)*.7071,corner);
+        float stepCut=smoothstep(.61-aa,.65+aa,d);
+        float bevel=smoothstep(.835-aa,.865+aa,d);
         float key=dot(facet,vec2(-.58,.815));
         float internal=dot(facet,vShift);
-        float diffuse=mix(table,mix(.23+max(key,0.)*.94,1.-.62*key,bevel),stepCut);
-        float sector=(vWorld.x+vWorld.y*.47)*.49+uTime*.57;
-        float sweep=max(0.,cos(sector+vSeed*2.1+internal));
-        float glint=pow(sweep,28.)*pow(max(0.,key*.7+.38),4.);
-        float stepEdge=1.-smoothstep(.012,.03+aa,abs(d-.7));
-        float line=1.-smoothstep(.008,.027+aa,abs(d-.936));
-        float plane=step(inner.x,inner.y)*.09+step(back.x,back.y)*.065;
-        float level=mix(.35,1.,vLevel)*vShade;
-        vec3 tint=vTint*(.36+.64*level);
-        float shard=abs(back.y)>abs(back.x)*1.23?sign(back.y):sign(back.x)*.45;
-        float mirror=fract(vSeed*.53+shard*.29+vShift.x*.43-vShift.y*.22);
-        vec3 col=tint*(diffuse*(.40-.21*inside)+.08*path+plane)*(.44+1.11*mirror);
-        float ref=1.-smoothstep(.018,.16+aa,abs(uv.x+.56*uv.y+vShift.x-.51+vSeed*.51));
-        col+=vec3(.015,.12,.16)*ref*(.18+mirror*sweep);
-        float glimmer=pow(max(0.,sin(vSeed*23.+sector*.52)),16.);
-        col+=vec3(.06,.27,.34)*glimmer*smoothstep(.12,.85,mirror);
-        col+=mix(vec3(.33,.74,1.),vec3(.37,.14,.99),vSeed)*(.09+.88*glimmer)*max(key,0.)*stepCut;
-        col+=reflection*(.055+.11*sweep)*(.2+tint);
-        col+=mix(tint,vec3(.73,1.,1.),.42)*(.16*stepEdge+.55*line)*(.12+.75*abs(key)+.33*sweep);
-        col+=vec3(1.14,1.38,1.6)*glint*(line+.21*stepCut);
+        // Looking through the table: the back image moves with the view, while
+        // the outline stays on the box. Alternate long and short return facets.
+        vec2 back=uv+vShift*.88+(vSeed-.5)*vec2(.22,-.16);
+        // Recut only the internal image. One face stays still as the other
+        // rocks through the light, independent of the small grid gaps.
+        float twist=(vSeed-.5)*.63+.15*vShift.y;
+        back=mat2(1.,twist,-twist,1.)*back;
+        vec2 inner=abs(back);
+        float exitFace=cut(inner);
+        float inside=smoothstep(.58-aa,.68+aa,exitFace);
+        float ratio=min(inner.x,inner.y)/max(.001,max(inner.x,inner.y));
+        float fan=step(.43,ratio);
+        float axis=step(inner.x,inner.y);
+        float index=axis*.48+step(0.,back.x)*.22+step(0.,back.y)*.74+fan*.37;
+        float mirror=fract(vSeed*.57+index);
+        float path=clamp(1.24-.62*exitFace,.27,1.24);
+        vec3 tint=vTint*(.44+.56*vLevel)*vShade;
+        // Moving strip light shared across the vein. Coarse side-view pixels
+        // integrate the smaller cuts instead of flickering between them.
+        float sector=(vWorld.x+vWorld.y*.41)*.56+uTime*.80;
+        float sweep=max(0.,cos(sector+vSeed*.71+internal));
+        float flash=pow(sweep,12.);
+        float detail=1.-smoothstep(.085,.185,aa);
+        float sparkle=pow(mirror,3.)*(.47+.53*detail);
+        float table=(.14+sparkle*1.12+.16*back.y+.12*path)*mix(1.,.49,inside);
+        float crown=mix(.065+1.16*max(0.,key)+.46*sparkle, .38-.32*key,bevel);
+        float plane=mix(table,crown,stepCut);
+        vec3 col=tint*plane*(.74+.58*flash);
+        vec3 sky=mix(vec3(.18,.64,1.),vec3(.45,.13,1.),vSeed);
+        float stripe=1.-smoothstep(.04,.19+aa,abs(back.x+.47*back.y+.36-.7*vSeed));
+        col+=sky*(.074+.46*flash)*stripe*(.21+.76*mirror);
+        col+=vec3(.09,.66,.81)*sparkle*flash*(1.-stepCut);
+        // Spectral return from the far girdle and a glancing line of gold
+        // confined to a small fraction of the near cuts.
+        vec3 ref=1.-smoothstep(vec3(.008),vec3(.061+aa),
+          abs(vec3(exitFace)-vec3(.85,.78,.70)));
+        col+=ref*(.075+.29*sweep)*(.19+tint)*(.41+.59*detail);
+        float stepEdge=1.-smoothstep(.002,.019+aa,abs(d-.64));
+        float line=1.-smoothstep(.002,.016+aa,abs(d-.927));
+        col+=mix(tint,vec3(.64,1.,1.),.54)*(.16*stepEdge+.42*line)*(.16+.6*abs(key)+.29*sweep);
+        float sun=pow(max(0.,sin(vSeed*37.+sector*.59)),23.);
+        float fire=sun*(.15+.85*detail)*stepCut*max(0.,key);
+        col+=vec3(1.51,1.07,.62)*fire*(.17+line+.55*corner);
+        // A pinpoint on the upper corner, strongest as the bevel crosses the key.
+        vec2 glint=abs(uv-vec2(-.764,.75));
+        float star=max(0.,1.-(min(glint.x,glint.y)*8.+max(glint.x,glint.y)*1.54));
+        col+=vec3(2.2,2.6,3.)*star*sun*detail;
+        col+=sky*.47*flash*stepCut*max(0.,key+internal);
         float contact=step(.01,uFlight.w)*(1.-smoothstep(.2,2.4,distance(vWorld,uBall)));
         float age=uTime-uStrike.w;
         float echo=1.-smoothstep(.0,.78,abs(length(vWorld-uStrike.xyz)-age*6.5));
@@ -98,7 +117,7 @@ export function makeCrystalMaterial(tracking) {
         col+=vec3(1.,.58,.20)*(echo*1.5+contact*.37)*(.18+stepCut);
         // Clarity through the central tables, brilliant colored edges at the perimeter.
         float outer=smoothstep(3.,9.2,length(vWorld.xy));
-        float alpha=.40+.21*outer+.08*inside+.24*stepCut+.16*line;
+        float alpha=.49+.21*outer+.09*inside+.22*stepCut+.13*line;
         alpha=mix(alpha,.69+.18*stepCut,uSide);
         // Front glass retains a thin blue veil. Its back layers fail the ball depth test.
         float window=clearance(vWorld,uFlight,.86,1.86);
@@ -110,6 +129,7 @@ export function makeCrystalMaterial(tracking) {
         if(uIsolation==1.){col=vec3(.05+.52*vLevel,.12+.35*max(0.,vTop),.38);alpha=.95;}
         if(uIsolation==2.){col=tint*.55;alpha=.56;}
         float settle=smoothstep(0.,.47,uSeal-.40*vLevel-.10*vSeed);
+        col+=mix(tint,vec3(.25,.93,1.),.62)*(4.*settle*(1.-settle))*stepCut*(.10+.64*max(key,0.));
         gl_FragColor=vec4(col,outline*min(1.,alpha+echo*.20)*settle);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
