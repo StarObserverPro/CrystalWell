@@ -1,12 +1,12 @@
-# Crystal Well gameplay contract (v0.7.2)
+# Crystal Well gameplay contract (v0.7.3)
 
-See the [profile and impact notes](DRAGON-RESPONSE.md), [opening and occlusion notes](AWAKENING.md) and the [v0.7 rendering baseline](PRISM.md). The v0.6 face placement and 30° nose-down ear-axis rotation form the bind pose. The current profile adjustment applies once on load to both the drawing mesh and the source contact samples. Rendering uses a lighter, separately baked mesh. The ten-part crystal rim and broad ocean remain visual scenery. The collision disk still ends at the well wall.
+See the [flight, shield and group lighting notes](TIDAL-LIGHT.md), [profile and impact notes](DRAGON-RESPONSE.md), [opening and occlusion notes](AWAKENING.md) and the [v0.7 rendering baseline](PRISM.md). The v0.6 face placement and 30° nose-down ear-axis rotation form the bind pose. The current profile adjustment applies once on load to both the drawing mesh and the source contact samples. Rendering uses a lighter, separately baked mesh. The ten-part crystal rim and broad ocean remain visual scenery. The collision disk still ends at the well wall.
 
 ## Player-facing experience
 
 On first launch in landscape, a separate orthographic camera frames the existing dragon beside the title 水晶之井. The eyes open under a passing light and a cut jewel turns above the title. The simulation clock stays still. A press or tap skips the shot and leaves the ball held. Reduced motion uses a short, still view. A restart bypasses this sequence.
 
-Almost no explanatory text. All visible buttons, numbers, life crystals, progress clusters, effect symbols and portrait prompt are three-dimensional models. Transparent DOM controls exist for accessibility and input only. No fine outlines, wireframes or SVG HUD.
+The renderer draws button faces, digits, life crystals, progress indicators, spell emblems and the portrait prompt. Solid inlays sit above shaded panels. Transparent DOM controls supply accessibility and input, with touch targets at least 44 CSS pixels across.
 
 Desktop and phone landscape only. The primary orthographic camera is tilted 20° from vertical and rotates once in 240 seconds. The secondary perspective camera stays orthogonal and updates at 18 Hz desktop / 14 Hz touch. A translucent disc over the lower right maps touch positions to the shield plane using the primary camera’s screen axes. The secondary camera provides the depth view. Mouse input uses the main view directly.
 
@@ -24,21 +24,30 @@ Local fracture, periodic resonance and a small final collapse remove crystals. V
 
 Pointer movement / touch drag moves the shield; click-release, touch-release or Space launches a held ball. Esc toggles pause without key-repeat toggles; P is compatible, R restarts, arrows/WASD move. Losing focus pauses.
 
-Ordinary shield contact is an immediate rebound with shield compression and downward particles. A miss destroys the ball and leaves the shield empty for about 0.85 seconds before a cyan-petal replacement appears. Bind magic alone causes a catch, shown by a purple ball beacon above the shield, charge gems and a pulsing launch symbol. Cyan is a fresh serve; the physical ball is hidden while held so there is only one ball indicator. The raised beacon, cradle and other shield fittings respect solid occluders in both views. Both held states wait for explicit input; neither silently auto-launches.
+Ordinary shield contact is an immediate rebound with shield compression, a wave from the contact point and downward particles. A miss destroys the ball and leaves the shield empty for about 0.85 seconds before a cyan pearl appears. Bind magic alone causes a catch, shown by a purple ball beacon above the shield, charge gems and a pulsing launch symbol. Cyan is a fresh serve; the physical ball is hidden while held so there is only one ball indicator. The raised beacon, cradle and other shield fittings respect solid occluders in both views. Both held states wait for explicit input; neither silently auto-launches.
 
-In the main view, a shaded sphere shows the ball at its actual flight position through the crystal. It grows and shifts from blue-violet at the dragon through green at the top of the seal to orange-red at the opening. Size and color follow the height below the shield throughout the camera orbit. The sphere uses the fixed gameplay collision radius with a separate visual scale. Metal and the dragon can occlude the ball. Interrupted arcs indicate hidden contour pixels. Thin glass remains visible over the ball. The landing brackets disappear when the shield is aligned or a wall bounce intervenes.
+In the main view, a shaded sphere shows the ball at its actual flight position through the crystal. It grows and shifts from blue-violet at the dragon through green at the top of the seal to orange-red at the opening. Size and color follow the height below the shield throughout the camera orbit. The shader computes coverage and front depth per pixel. The sphere uses the fixed gameplay collision radius with a separate visual scale. Particles fade where they cross the projected silhouette. Metal and the dragon can occlude the ball. Interrupted arcs indicate hidden contour pixels. Thin glass remains visible over the ball. The landing brackets disappear when the shield is aligned or a wall bounce intervenes.
 
 ## Score and pickups
 
 Each actually removed crystal scores 10 points, with a hit-chain multiplier up to ×4. Automatic resonance and tail collapse score at base rate. Clear bonus: 1,000 plus 500 per remaining life, once only. Restart clears score/effects and restores exactly three lives.
 
-Pickups are rising iridescent magic bubbles with solid symbols inside. They must overlap the shield at the opening. Missed bubbles cost no life. Wide increases the actual shield radius ×1.5 for 18 seconds; slow changes actual speed ×0.72 for 14 seconds; bind grants two capture charges (cap three); treasure gives 500 points. Other pickups give 100 points. Timers tick only while the ball flies. A miss clears magic.
+The rising glass tokens have four different outlines and share their symbols and colours with the status display. Catch them with the shield at the opening. A missed token costs no life.
+
+| Token | Effect | Status display |
+| --- | --- | --- |
+| Green arrows | Shield radius ×1.5 for 18 seconds | Remaining time |
+| Blue hourglass | Speed ×0.72 for 14 seconds | Remaining time |
+| Violet lock | Two capture charges, capped at three | Three separate segments |
+| Gold jewel | 500 points | Immediate score increase |
+
+The three spells each give 100 points on pickup. Timers run only while the ball flies. Losing the ball clears active spells.
 
 ## Rendering contract
 
 The main canvas respects device density up to 1.6 on desktop and 1.65 on touch, with area budgets of 2.8 and 1.5 million pixels. The cached side target fits within 530 by 860 pixels. There are 448 reusable particle slots. F toggles the frame meter. The meter samples actual presentation timestamps.
 
-Each camera filters and sorts exposed bricks independently. Breaking a brick invalidates both lists and the 20 by 20 coverage texture, which drives the soft shadow on the dragon. The single-pass facet shader approximates internal reflections. A shared periodic texture supplies ocean slopes, cloud detail and moving light. The 3D HUD and both cameras use the same renderer.
+Each camera filters and sorts exposed bricks independently. Breaking a brick invalidates both lists and the 20 by 20 coverage texture, which drives the soft shadow on the dragon. The single-pass facet shader approximates internal reflections. The two cameras sample a shared light field in world space. Each new fracture updates a bounded distance field for the two most recent impacts. Warm light travels across shared faces and stops at gaps. Reduced motion freezes the broad light pattern and suppresses travelling impact waves. A shared periodic texture supplies ocean slopes, cloud detail and moving light. The 3D HUD and both cameras use the same renderer.
 
 During play, camera projection and depth cues belong to the gameplay contract. Once play begins, only victory allows the cameras to leave their orbit to show the whole dragon and its face. Reset must restore framing, shadow coverage and input. The visible dragon is a simplification. The raw contact samples are verified against the source sculpt before applying the shared profile and pose.
 

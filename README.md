@@ -10,7 +10,7 @@ First you see the dragon. The camera pulls back as the crystal layers close over
 
 Move over the well with the mouse, or use the arrow keys / WASD. Click or press **Space** to release the ball. **Esc** or **P** pauses, **R** restarts and **F** toggles the frame meter. On a phone, turn sideways and drag on the lower-right disc. Its center and rim map to the center and travel limit of the shield. Lift to launch a ball that was already held when the drag started.
 
-You have three lives. Cyan petals signal a new serve. Purple petals mean a bind pickup caught the ball. Both wait for your input. Ordinary shield hits rebound immediately. The ball looks warmer and larger as it approaches the opening.
+You have three lives. A cyan pearl signals a new serve. A purple pearl means a bind pickup caught the ball. Both wait for your input. Ordinary shield hits rebound immediately. The ball looks warmer and larger as it approaches the opening.
 
 ## Build and run
 
@@ -25,6 +25,16 @@ python3 -m http.server 8000 -d dist
 Open [localhost:8000](http://localhost:8000). Deploy the complete `dist` directory together. The entry page, fingerprinted game bundle including Three.js and baked dragon have no external runtime dependencies. Keep `.openai/hosting.json` in the Site source.
 
 Run `npm run offline` to create `artifacts/CrystalWell.html`. This is a separate, self-contained edition you can open directly from disk. For development, serving the repository root also works. The unbundled entry loads Three.js 0.187.0 from jsDelivr.
+
+## v0.7.3 · Light across the crystal field
+
+The two cameras now draw a smooth glass ball with a bright lower crescent. The shield ripples from the point of contact. A band of cool light travels across the well, while a warmer wave spreads through the crystals still connected to each break.
+
+Catch the green arrows to widen the shield or the blue hourglass to slow the ball. Their rings show time remaining. The purple lock has three separate charge marks. A gold gem scores 500 points immediately.
+
+[Before and after, measurements and implementation notes (中文)](docs/TIDAL-LIGHT.md)
+
+![Four pickup types, shield, active effects and controls in a staged gameplay frame](docs/prism/tide.webp)
 
 ## v0.7.2 · When the ball reaches the dragon
 

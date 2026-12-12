@@ -7,6 +7,7 @@ import { CrystalWorld } from './world.js';
 import { composition, MAIN_FOCUS_Z, sideViewDistance } from './composition.js';
 import { viewBasis, depthHeat, FrameMeter } from './visual-math.js';
 import { Opening } from './opening.js';
+import { JEWELS } from './pickups.js';
 import { MagicMotes } from './vfx.js';
 
 const app = document.getElementById('app');
@@ -44,9 +45,9 @@ app.prepend(renderer.domElement);
 
 const game = new AdventureGame();
 const scene = new THREE.Scene();
-let world = new CrystalWorld(scene, game);
+const world = new CrystalWorld(scene, game);
 
-const vfx = new MagicMotes(scene);
+const vfx = new MagicMotes(scene,world.tracking,world.heldCore);
 const hud = new SculptedHUD(renderer, game, elements);
 hud.scene.environment=scene.environment;
 let assetsReady=false;
@@ -107,13 +108,15 @@ let pointerGesture = null;
 let mainBounds, padBounds, cameraBasis;
 const keys = new Set();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+world.crystals.material.uniforms.uMotion.value=+!reducedMotion;
 const opening=new Opening(world,app,reducedMotion);
 // Keep the portrait cheap. On drivers with background compilation, start one
 // group of later shaders per interval, after the first visible portrait.
 const warmup=renderer.extensions.has('KHR_parallel_shader_compile') ? [
   [.08,world.crystals,topCamera,scene], [.14,world.sea.mesh,topCamera,scene],
   [.21,world.rim.userData.mount,topCamera,scene], [.28,world.shield,topCamera,scene],
-  [.35,hud.scene,hud.camera,hud.scene]
+  [.35,hud.scene,hud.camera,hud.scene], [.42,world.bubbles[0],topCamera,scene],
+  [.49,world.ghost,topCamera,scene]
 ] : [];
 let skipRequested=false;
 let soundEnabled = true;
@@ -385,7 +388,7 @@ resize();
 updateHud();
 
 function handleEvent(event) {
-  if (['crystal', 'collapse', 'resonance'].includes(event.type)) world.removeCrystals(event.removed);
+  if (['crystal', 'collapse', 'resonance'].includes(event.type)) world.removeCrystals(event.removed,event.type!=='collapse');
   switch (event.type) {
     case 'resonance':
       vfx.emit(event.x, event.y, event.z, reducedMotion ? 8 : 60, true, 'pink');
@@ -398,12 +401,16 @@ function handleEvent(event) {
       chime('crystal', event.combo);
       break;
     case 'shield':
-      if (!game.held) { vfx.emit(event.x,event.y,event.z,30,true,'gold',true); chime('shield'); }
+      if (!game.held) { vfx.emit(event.x,event.y,event.z,reducedMotion?5:20,true,'gold',true); chime('shield'); }
       break;
-    case 'release': vfx.emit(event.x,event.y,event.z,40,true,'gold',true); chime('shield',12); break;
+    case 'release': vfx.emit(event.x,event.y,event.z,reducedMotion?6:24,true,'gold',true); chime('shield',12); break;
     case 'capture': vfx.emit(event.x,event.y,event.z,32,true,'pink'); chime('dragon',14); break;
     case 'serve': vfx.emit(event.x,event.y,event.z,28,true,'ice'); break;
-    case 'pickup': vfx.emit(event.x,event.y,event.z,48,true,event.kind==='bind'?'pink':'gold'); chime('crystal',18); break;
+    case 'pickup': {
+      const tint=new THREE.Color(JEWELS[event.kind].color).convertLinearToSRGB().toArray();
+      vfx.emit(event.x,event.y,event.z,reducedMotion?7:34,true,tint);
+      chime('crystal',18);break;
+    }
     case 'barrier': world.sea.impact(event.x,event.y,game.time);vfx.emit(event.x,event.y,event.z,16,true,'ice');break;
     case 'dragon':
       world.sea.impact(event.x,event.y,game.time,.68);
@@ -467,7 +474,7 @@ function render(now) {
 
 function updateTrail(now){
   if (game.state === 'playing' && now - lastMoteTime >= (reducedMotion ? 48 : 18)) {
-    vfx.emit(game.ball.x, game.ball.y, game.ball.z, 6, false, depthHeat(game.ball.z));
+    vfx.emit(game.ball.x, game.ball.y, game.ball.z, reducedMotion ? 1 : 3, false, depthHeat(game.ball.z));
     lastMoteTime = now;
   }
 }

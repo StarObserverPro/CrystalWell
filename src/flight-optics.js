@@ -20,53 +20,100 @@ export const viewClearance = `
   }
 `;
 
-// Enlarge the projected footprint for depth readability without pushing the
-// physical front pole through the shield. The marker repeats EXACTLY this depth.
+// The closed mesh only bounds the pixels to test. Intersect the camera ray
+// with a sphere in scaled eye space, including a one-pixel coverage fringe.
+// Keep the old front-pole limit when exaggerating the ball in the main view.
 const ballVertex=`
-  varying vec3 vSurfaceNormal;
-  void main() {
-    vSurfaceNormal=normalize(normalMatrix*normal);
-    vec4 eye=modelViewMatrix*vec4(position,1.);
-    float scale=length(modelViewMatrix[0].xyz);
-    eye.z=mix(modelViewMatrix[3].z,eye.z,min(1.,1./scale));
-    gl_Position=projectionMatrix*eye;
+  varying vec3 vEye,vCenter,vRadii;
+  void main(){
+    vCenter=modelViewMatrix[3].xyz;
+    float r=${RULES.ballRadius.toFixed(3)}*length(modelViewMatrix[0].xyz);
+    vRadii=vec3(r,r,min(r,${RULES.ballRadius.toFixed(3)}));
+    vec3 dir=normalize(mat3(modelViewMatrix)*position);
+    vEye=vCenter+dir*vRadii*1.36;
+    gl_Position=projectionMatrix*vec4(vEye,1.);
   }`;
 
-export function ballMaterial() {
+const hitSphere=`
+  uniform mat4 projectionMatrix;
+  uniform vec3 uColor;
+  varying vec3 vEye,vCenter,vRadii;
+  float sphere(out vec3 n,out float r,out float px){
+    vec3 ray=isOrthographic?vec3(0.,0.,-1.):normalize(vEye/vRadii);
+    vec3 local=(vEye-vCenter)/vRadii;
+    vec3 closest=local-ray*dot(local,ray);
+    r=length(closest);
+    px=max(.0001,length(vec2(dFdx(r),dFdy(r))));
+    float coverage=1.-smoothstep(-.78,.78,(r-1.)/px);
+    if(coverage<.03)discard;
+    n=closest-ray*sqrt(max(0.,1.-r*r));
+    float z=vCenter.z+vRadii.z*n.z;
+    vec4 clip=projectionMatrix*vec4(0.,0.,z,1.);
+    gl_FragDepth=.5+.5*clip.z/clip.w;
+    return coverage;
+  }
+`;
+
+export function ballMaterial(clock) {
   return new THREE.ShaderMaterial({
-    toneMapped:false,
-    uniforms:{uColor:{value:new THREE.Color()}},
+    // Blend the subpixel fringe even on the single-sample side target. Keep
+    // the sphere in the opaque queue so glass in front can still tint it.
+    blending:THREE.CustomBlending,blendSrc:THREE.SrcAlphaFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
+    depthTest:true,depthWrite:true,toneMapped:false,
+    uniforms:{uColor:{value:new THREE.Color()},uTime:clock,uImpact:{value:0}},
     vertexShader:ballVertex,
     fragmentShader:`
-      varying vec3 vSurfaceNormal; uniform vec3 uColor;
+      ${hitSphere}
+      uniform float uTime,uImpact;
       void main(){
-        vec3 n=normalize(vSurfaceNormal);
-        float light=.48+.62*max(0.,dot(n,normalize(vec3(-.46,.54,.71))));
-        float gloss=pow(max(0.,dot(n,normalize(vec3(-.28,.36,.89)))),36.);
-        vec3 spec=vec3(1.,.97,.91)*gloss*.83;
-        float rim=pow(1.-abs(n.z),3.);
-        vec3 color=uColor*(light+.42*rim)+spec+vec3(.72,.91,1.)*rim*.33;
-        gl_FragColor=vec4(color,1.);
+        vec3 n;float r,px;
+        float cover=sphere(n,r,px);
+        vec2 p=n.xy;
+        vec2 key=vec2(-.58,.815);
+        float h=dot(p,key);
+        float fine=1.-smoothstep(.09,.27,px);
+        // Bright heart, a band of denser coloured glass, then a reflected
+        // lower crescent. Leave the centre saturated for the height cue.
+        float mantle=smoothstep(.26,.81,r);
+        float edge=smoothstep(.72,1.,r);
+        float crescent=1.-smoothstep(.035,.135+px*.45,abs(r-.755));
+        vec3 hot=pow(uColor,vec3(.69));
+        vec3 col=uColor*(1.04-.74*mantle+max(h,0.)*.63);
+        col+=hot*(.49*edge+crescent*max(0.,-h)*1.09+.33*uImpact);
+        // Folded inner ribbon moves under the stationary studio lights.
+        float chord=p.y+.32*p.x-.16*sin(uTime*2.4+4.*p.x)-.37;
+        float silk=1.-smoothstep(.016,.10+px,abs(chord));
+        col+=hot*silk*mantle*(.10+.34*fine);
+        float rim=smoothstep(.81,1.,r);
+        col+=mix(hot,vec3(.58,.92,1.),.49)*rim*(.47+.46*h*h);
+        vec2 a=p-vec2(-.34,.425),b=p-vec2(.39,-.545);
+        float soft=exp(-dot(a,a)*9.);
+        float window=exp(-dot(a,a)*52.);
+        float bead=exp(-dot(b,b)*135.);
+        col+=vec3(1.,.977,.90)*(.21*soft+window*1.19);
+        col+=vec3(.57,.96,1.)*(.54*bead+.38*edge*max(.0,h));
+        col+=uImpact*vec3(.91,.82,.58)*rim*.61;
+        gl_FragColor=vec4(col,cover);
         #include <colorspace_fragment>
       }`,
   });
 }
 
-/** Only the pixels behind opaque geometry are eligible for these four thin
- * interrupted arcs. An unblocked ball fails the strict GreaterDepth test. */
+/** Interrupted arcs use exactly the same surface and depth as the sphere.
+ * Their strict GreaterDepth test only succeeds behind opaque geometry. */
 export function occultedArc(geometry,material) {
   const m=new THREE.ShaderMaterial({
     uniforms:material.uniforms,vertexShader:ballVertex,
     depthTest:true,depthFunc:THREE.GreaterDepth,depthWrite:false,transparent:true,toneMapped:false,
     fragmentShader:`
-      varying vec3 vSurfaceNormal; uniform vec3 uColor;
+      ${hitSphere}
       void main(){
-        vec3 n=normalize(vSurfaceNormal);
-        float r=length(n.xy),aa=clamp(fwidth(r),.024,.12);
-        float line=1.-smoothstep(.057,.061+aa,abs(r-.818));
+        vec3 n;float r,px;
+        float coverage=sphere(n,r,px);
+        float line=1.-smoothstep(.026,.056+px*.66,abs(r-.811));
         float cuts=smoothstep(.12,.38,abs(n.x*n.y)*2.);
         if(line*cuts<.01)discard;
-        gl_FragColor=vec4(mix(uColor,vec3(.94,.98,1.),.5),line*cuts*.82);
+        gl_FragColor=vec4(mix(uColor,vec3(.94,.98,1.),.5),line*cuts*.82*coverage);
         #include <colorspace_fragment>
       }`});
   const part=new THREE.Mesh(geometry,m);part.renderOrder=16;

@@ -31,7 +31,12 @@ export function emblem(kind, material) {
     shape(arcOutline(.38,.17,-.10,Math.PI+.10),0,-.03);
     shape([[-.47,-.04],[.47,-.04],[.47,-.49],[-.47,-.49]]);
     put(g,new THREE.OctahedronGeometry(.13,1),material,[0,-.24,.19]);
-  } else if(kind==='treasure'||kind==='seal'){
+  } else if(kind==='treasure'){
+    shape([[-.51,.12],[-.31,.41],[.31,.41],[.51,.12]]);
+    shape([[-.48,.014],[-.23,.014],[-.085,-.43]]);
+    shape([[.48,.014],[.23,.014],[.085,-.43]]);
+    shape([[-.12,.014],[.12,.014],[0,-.42]]);
+  } else if(kind==='seal'){
     shape([[-.46,.14],[-.25,.44],[.25,.44],[.46,.14],[0,-.49]]);
   } else if(kind==='cross'){
     const a=rect(0,0,.19,1);a.rotation.z=Math.PI/4;const b=rect(0,0,.19,1);b.rotation.z=-Math.PI/4;

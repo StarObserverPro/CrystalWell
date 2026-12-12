@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import { checkEntrance,checkDepthOrder } from './entrance-browser.mjs';
+import { checkTide } from './tide-browser.mjs';
 import { checkDragon } from './dragon-browser.mjs';
 import { checkTouchPad } from './touch-pad-browser.mjs';
 import { RULES, brickPosition } from '../src/physics.js';
@@ -237,7 +238,7 @@ try{
   await page.evaluate(()=>{const q=window.__crystalWell;q.game.state='ready';q.game.readyReason='capture';q.game.heldSince+=1;q.refresh();});
   await page.mouse.up();assert.equal(await page.evaluate(()=>window.__crystalWell.game.state),'ready');
   await page.keyboard.press('Space');
-  // Rising pickup models have distinctive solids inside their translucent spheres.
+  // Each rising pickup has a distinct glass silhouette and solid inlay.
   await page.evaluate(()=>{const q=window.__crystalWell,g=q.game;g.score=12340;g.multiplier=3;
     ['wide','slow','bind','treasure'].forEach((kind,i)=>g.spawnPickup({x:-4.5+i*3,y:-4,z:6.5+i*.65},kind));q.refresh();});
   await page.waitForTimeout(200);await shot('bubbles');
@@ -352,6 +353,7 @@ try{
   assert.equal(metrics.firstHit.visible,metrics.firstHit.bricks);
   assert.ok(metrics.firstHit.hits>0 && metrics.firstHit.points>0 && metrics.firstHit.score>0);
   await shot('first-hit');
+  metrics.tide=await checkTide(page);
   await page.evaluate(()=>{const q=window.__crystalWell;q.reset();q.freeze();q.refresh();});
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);
   await shot('portrait');

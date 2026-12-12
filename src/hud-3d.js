@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { crystal, put, polygon } from './model-kit.js';
 import { emblem } from './icons-3d.js';
-import { control } from './hud-buttons.js';
+import { control, spellBadge, scoreShade } from './hud-buttons.js';
 import { ShieldPad } from './shield-pad.js';
 
 const SEGMENTS = { '0':[0,1,2,3,4,5], '1':[1,2], '2':[0,1,6,4,3], '3':[0,1,6,2,3],
@@ -46,9 +46,9 @@ export class SculptedHUD {
     this.gold=crystal(0xffd794,{metalness:.15,emissiveIntensity:.08});
     this.violet=crystal(0xc3a2ed,{metalness:.28,emissiveIntensity:.18});
     this.dim=new THREE.MeshBasicMaterial({color:0x41627b,toneMapped:false});
-    this.plate=new THREE.MeshBasicMaterial({color:0x091830,toneMapped:false});
     this.content=new THREE.Group();this.scene.add(this.content);
     this.shieldPad=new ShieldPad();this.content.add(this.shieldPad);
+    this.scoreShade=scoreShade();this.content.add(this.scoreShade);
     this.lives=new THREE.Group();this.content.add(this.lives);this.lifeGems=[];
     for(let i=0;i<3;i++) {
       const life=put(this.lives,new THREE.OctahedronGeometry(12,0),this.lapis,[i*30,0,0]);
@@ -82,7 +82,10 @@ export class SculptedHUD {
       this.dimGems.setMatrixAt(19-i,stamp.matrix);
     }
     this.effects=new THREE.Group();this.content.add(this.effects);this.effectIcons={};
-    ['wide','slow','bind'].forEach((kind,i)=>{const icon=emblem(kind,this.violet);icon.scale.setScalar(22);icon.position.set(i*48,0,0);this.effects.add(icon);this.effectIcons[kind]=icon;});
+    ['wide','slow','bind'].forEach((kind,i)=>{
+      const icon=spellBadge(kind);icon.position.set(i*48,0,0);
+      this.effects.add(icon);this.effectIcons[kind]=icon;
+    });
     this.fpsGroup=new THREE.Group();this.content.add(this.fpsGroup);this.fpsGroup.visible=false;
     this.fpsMaterial=this.ice.clone();this.fps=new CrystalDigits(3,this.fpsMaterial,8);this.fpsGroup.add(this.fps);
     const label=new CrystalDigits(3,this.ice,6);label.set('FPS');label.position.set(47,0,0);this.fpsGroup.add(label);
@@ -92,12 +95,9 @@ export class SculptedHUD {
 
     this.modal=new THREE.Group();this.scene.add(this.modal);
     this.scrim=put(this.modal,new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({color:0x030c18,transparent:true,opacity:.72,depthWrite:false}),[0,0,30]);
-    this.modalButton=new THREE.Group();this.modal.add(this.modalButton);this.modalButton.position.z=40;
-    const cradle=put(this.modalButton,new THREE.IcosahedronGeometry(53,2),this.plate);cradle.scale.set(1,1,.27);
-    put(this.modalButton,new THREE.TorusGeometry(52,.98,5,64),this.bezel,[0,0,14]);
-    put(this.modalButton,new THREE.TorusGeometry(58,.48,4,64),this.bezel,[0,0,14]);
-    this.modalPlay=emblem('play',this.gold);this.modalPlay.scale.setScalar(55);this.modalPlay.position.z=22;this.modalButton.add(this.modalPlay);
-    this.modalRestart=emblem('restart',this.gold);this.modalRestart.scale.setScalar(55);this.modalRestart.position.z=22;this.modalButton.add(this.modalRestart);
+    this.scrim.renderOrder=1;
+    this.modalButton=control('center',elements.center,this.icon);
+    this.modal.add(this.modalButton);
     this.modalScore=new CrystalDigits(7,this.gold,13);this.modal.add(this.modalScore);this.modalScore.position.z=40;
     this.portrait=new THREE.Group();this.scene.add(this.portrait);
     this.phone=emblem('phone',this.ice);this.phone.scale.setScalar(85);this.portrait.add(this.phone);
@@ -110,6 +110,7 @@ export class SculptedHUD {
     this.camera.left=0;this.camera.right=width;this.camera.top=height;this.camera.bottom=0;this.camera.updateProjectionMatrix();
     this.scale=Math.min(1,Math.max(.8,height/650));const s=this.scale;
     const mobile=height<550;
+    this.scoreShade.position.set(141*s,height-32*s,-18);this.scoreShade.scale.setScalar(s);
     this.lives.position.set(28*s,height-32*s,0);this.lives.scale.setScalar(s);
     this.scoreGroup.position.set(133*s,height-32*s,0);this.scoreGroup.scale.setScalar(s);
     let i=0;
@@ -136,7 +137,7 @@ export class SculptedHUD {
     this.elements.center.hidden=!this.modal.visible;
     this.scrim.material.opacity=g.state==='won'?.34:.72;
     for(const id of ['pause','sound','restart']) this.elements[id].hidden=!landscape;
-    this.modalPlay.visible=!terminal;this.modalRestart.visible=terminal;this.modalScore.visible=terminal;
+    this.modalScore.visible=terminal;
     this.modalScore.set(String(g.score).padStart(6,'0'));
     this.elements.center.setAttribute('aria-label',terminal?'再来一次':'继续游戏');
     this.score.set(String(g.score).padStart(6,'0'));
@@ -149,9 +150,10 @@ export class SculptedHUD {
     });
     this.litGems.count=Math.ceil(20*(g.total-g.remaining)/g.total);
     this.dimGems.count=20-this.litGems.count;
-    for(const [kind,icon] of Object.entries(this.effectIcons)) {icon.visible=g.effects[kind]>0;icon.rotation.y=Math.sin(time*1.8)*.18;}
+    for(const icon of Object.values(this.effectIcons))icon.userData.update(g);
     const dt=Math.max(0,Math.min(.12,time-(this.lastControlTime??time)));
     this.lastControlTime=time;
+    if(this.modal.visible)this.modalButton.userData.paint(s,dt,terminal);
     this.buttons.pause.userData.paint(s,dt,paused);
     this.buttons.sound.userData.paint(s,dt,!sound);
     this.buttons.restart.userData.paint(s,dt,false);
@@ -161,7 +163,8 @@ export class SculptedHUD {
       this.elements.fps.textContent=`${Math.round(metrics.fps)} FPS · 侧 ${Math.round(metrics.sideFps)} · ${metrics.ms.toFixed(1)} ms`;
     }
     this.lastMetrics=metrics;
-    const status=`${g.score}分，剩余${g.lives}条命，${paused?'暂停':g.held?(g.readyReason==='capture'?'球被黏住，点击或空格释放':'补发球已就位，点击或空格发射'):g.state}`;
+    const buffs=[g.effects.wide>0?'扩盾':'',g.effects.slow>0?'减速':'',g.effects.bind?'黏球剩余'+g.effects.bind+'次':''].filter(Boolean);
+    const status=`${g.score}分${buffs.length?'，'+buffs.join('，'):''}，剩余${g.lives}条命，${paused?'暂停':g.held?(g.readyReason==='capture'?'球被黏住，点击或空格释放':'补发球已就位，点击或空格发射'):g.state}`;
     if(status!==this.lastA11y){this.elements.status.textContent=status;this.lastA11y=status;}
   }
 

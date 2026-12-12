@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RULES, brickPosition } from './physics.js';
+import { CrystalWaves } from './crystal-waves.js';
 import { trackingUniforms } from './flight-optics.js';
 import { makeCrystalMaterial } from './crystal-material.js';
 
@@ -14,6 +15,7 @@ export class CrystalField {
     this.coverage=new THREE.DataTexture(new Uint8Array(RULES.cells**2),RULES.cells,RULES.cells,THREE.RedFormat);
     this.coverage.magFilter=this.coverage.minFilter=THREE.LinearFilter;
     this.tracking=trackingUniforms();
+    this.waves=new CrystalWaves();
     this.makeCrystalField();
   }
   makeCrystalField() {
@@ -29,10 +31,11 @@ export class CrystalField {
       const p=brickPosition(rem%RULES.cells,Math.floor(rem/RULES.cells),k);
       cursor.position.set(p.x,p.y,p.z);cursor.updateMatrix();
       // Continuous mineral veins across the seal; the lowest beds are amethyst.
-      const vein=.46+.23*Math.sin(.43*p.x+.38*p.y)+.16*Math.sin(.57*p.y-.21*p.x+.56*k)+.32*(random()-.5);
+      const vein=.44+.26*Math.sin(.36*p.x+.28*p.y+.11*k)
+        +.16*Math.sin(.38*p.y-.21*p.x+.38*k)+.11*(random()-.5);
       const color=deep.clone().lerp(violet,Math.max(0,.83-.08*k+.24*Math.cos(.35*p.x)));
       color.lerp(ice,THREE.MathUtils.smoothstep(vein+.038*k,.33,.85));
-      color.lerp(aqua,THREE.MathUtils.smoothstep(vein,.51,.93)).multiplyScalar(.76+random()*.42);
+      color.lerp(aqua,THREE.MathUtils.smoothstep(vein,.51,.93)).multiplyScalar(.81+random()*.26);
       this.records.push({id,p,k,ix:rem%RULES.cells,iy:Math.floor(rem/RULES.cells),matrix:cursor.matrix.clone(),color,alive:true});
     }
     this.byId=new Map(this.records.map(r=>[r.id,r]));
@@ -46,6 +49,8 @@ export class CrystalField {
       for (const name of ['aOpenPositive','aOpenNegative']) {
         body.geometry.setAttribute(name,new THREE.InstancedBufferAttribute(new Float32Array(this.records.length*3),3).setUsage(THREE.DynamicDrawUsage));
       }
+      const echo=new THREE.InstancedBufferAttribute(new Float32Array(this.records.length*4),4);
+      body.geometry.setAttribute('aEcho',echo.setUsage(THREE.DynamicDrawUsage));
       body.frustumCulled=false;body.userData.lastSort=-Infinity;body.userData.version=-1;
       body.userData.sortDirection=new THREE.Vector3();
       // Allocate instanceColor before shader compilation.
@@ -56,9 +61,11 @@ export class CrystalField {
   resetField() {
     for(const r of this.records) r.alive=!!this.game.grid[r.id];
     this.crystals.material.uniforms.uStrike.value.w=-50;
+    this.waves.clear();
     this.fieldVersion++;
   }
-  removeCrystals(ids) {
+  removeCrystals(ids,propagate=false) {
+    this.waves.change(this.game.grid,this.game.time,propagate?ids:null);
     for(const id of ids) { const r=this.byId.get(id); if(r) r.alive=false; }
     this.fieldVersion++;
   }
@@ -115,13 +122,16 @@ export class CrystalField {
     ordered.sort((a,b)=>(b.p.x-a.p.x)*direction.x+(b.p.y-a.p.y)*direction.y+(b.p.z-a.p.z)*direction.z);
     const positive=body.geometry.attributes.aOpenPositive;
     const negative=body.geometry.attributes.aOpenNegative;
+    const echo=body.geometry.attributes.aEcho,arrivals=this.waves.arrival;
     ordered.forEach((r,i)=>{
       body.setMatrixAt(i,r.matrix);body.setColorAt(i,r.color);
+      const j=4*r.id;
+      echo.setXYZW(i,arrivals[j],arrivals[j+1],arrivals[j+2],arrivals[j+3]);
       positive.setXYZ(i,r.openPositive.x,r.openPositive.y,r.openPositive.z);
       negative.setXYZ(i,r.openNegative.x,r.openNegative.y,r.openNegative.z);
     });
     body.count=ordered.length;
-    if(body.count) for(const attr of [positive,negative,body.instanceMatrix,body.instanceColor]){
+    if(body.count) for(const attr of [positive,negative,echo,body.instanceMatrix,body.instanceColor]){
       attr.clearUpdateRanges();
       attr.addUpdateRange(0,body.count*attr.itemSize);
       attr.needsUpdate=true;

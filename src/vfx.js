@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { QUALITY } from './quality.js';
+import { RULES } from './physics.js';
 
 // Bounded, pooled magic motes. No per-particle Mesh or draw call.
 const CAPACITY = QUALITY.particles;
@@ -18,7 +19,7 @@ export function createGlowTexture() {
 }
 
 export class MagicMotes {
-  constructor(scene) {
+  constructor(scene,tracking,heldCore) {
     this.seed=8318;
     this.particles = Array.from({ length: CAPACITY }, () => ({ life: 0, max: 1, vx: 0, vy: 0, vz: 0 }));
     this.pointer = 0;
@@ -33,7 +34,7 @@ export class MagicMotes {
     geometry.setAttribute('aSize', new THREE.BufferAttribute(this.sizes, 1).setUsage(THREE.DynamicDrawUsage));
     const material = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uPixelRatio: { value: 1 } },
+      uniforms: { uPixelRatio: { value: 1 }, uCore: { value: new THREE.Vector3() } },
       vertexShader: `
         attribute vec3 aColor; attribute float aAlpha; attribute float aSize;
         varying vec3 vColor; varying float vAlpha,vSpin,vShard; uniform float uPixelRatio;
@@ -46,6 +47,7 @@ export class MagicMotes {
         }`,
       fragmentShader: `
         varying vec3 vColor; varying float vAlpha,vSpin,vShard;
+        uniform vec3 uCore;
         void main(){
           vec2 p=gl_PointCoord-.5;
           vec2 axis=vec2(cos(vSpin),sin(vSpin));
@@ -53,6 +55,10 @@ export class MagicMotes {
           float diamond=abs(q.x)*.96+abs(q.y)*2.6;
           float d=mix(length(p),diamond,vShard);
           float a=(1.-smoothstep(.09+.25*vShard,.5,d))*vAlpha;
+          if(uCore.z>0.) {
+            float r=length(gl_FragCoord.xy-uCore.xy)/uCore.z;
+            a*=smoothstep(.88,1.28,r);
+          }
           vec3 cut=mix(vColor,vec3(1.),vShard*step(0.,q.y)*.52);
           gl_FragColor=vec4(cut,a);
           #include <tonemapping_fragment>
@@ -63,6 +69,24 @@ export class MagicMotes {
     this.object.frustumCulled = false;
     this.object.visible=false;
     this.object.renderOrder=9;
+    // After a rebound the newer part of the tail is closer to the viewer
+    // than the ball. Depth testing alone can't keep sparks off its silhouette.
+    // Project once per active view, using actual target pixels (including DPR).
+    const vp=new THREE.Vector4(),clip=new THREE.Vector4();
+    this.object.onBeforeRender=(renderer,scene,camera)=>{
+      const core=material.uniforms.uCore.value,flight=tracking.uFlight.value;
+      let radius=flight.w;
+      if(radius>0)clip.set(flight.x,flight.y,flight.z,1);
+      else if(heldCore.parent.visible){
+        const m=heldCore.matrixWorld.elements;
+        clip.set(m[12],m[13],m[14],1);
+        radius=RULES.ballRadius*Math.hypot(m[0],m[1],m[2]);
+      }else{core.z=0;return;}
+      renderer.getCurrentViewport(vp);
+      clip.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+      core.set(vp.x+vp.z*.5*(1+clip.x/clip.w),vp.y+vp.w*.5*(1+clip.y/clip.w),
+        vp.w*.5*camera.projectionMatrix.elements[5]*radius/clip.w);
+    };
     scene.add(this.object);
   }
 

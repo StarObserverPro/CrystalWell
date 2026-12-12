@@ -10,12 +10,10 @@ import { nightSky,tideTexture } from './sea-sky.js';
 import { crystalEnvironment } from './gem-optics.js';
 import { makeAegis } from './aegis.js';
 import { ballDepthScale,mainBallDepthScale,depthHeat } from './visual-math.js';
-import { crystal,put } from './model-kit.js';
+import { put } from './model-kit.js';
 import { emblem } from './icons-3d.js';
-
 import { ballMaterial, occultedArc, landingReticle, aimPoint } from './flight-optics.js';
-
-const COLORS={wide:0x71e6d6,slow:0x8aaeff,bind:0xca98ff,treasure:0xffd383};
+import { pickupPool } from './pickups.js';
 
 export class CrystalWorld extends CrystalField {
   constructor(scene,game){
@@ -42,38 +40,29 @@ export class CrystalWorld extends CrystalField {
     this.makeBall();
     this.dragon=makeDragon(this.coverage,tide,this.clock,this.portrait);
     scene.add(this.dragon);
-    this.bubbles=Array.from({length:QUALITY.maxBubbles},()=>this.createBubble());
+    this.bubbles=pickupPool(scene,QUALITY.maxBubbles,matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.holdMaterial=new THREE.MeshBasicMaterial({color:0x87fff2,transparent:true,opacity:.98,toneMapped:false,
       depthTest:true,depthWrite:false,side:THREE.FrontSide});
     this.heldCue=new THREE.Group();this.heldCue.name='Above-shield held-ball beacon';this.shield.add(this.heldCue);
     this.heldCue.position.z=.46;this.heldCue.renderOrder=100;
-    this.heldCore=put(this.heldCue,this.ball.geometry,ballMaterial());
+    this.heldCore=put(this.heldCue,this.ball.geometry,ballMaterial(this.clock));
     this.heldCore.renderOrder=90;
     // Solid cradle pieces ABOVE the shield, depth-tested against the metal and the sphere.
-    for(let i=0;i<3;i++){
-      const a=i*Math.PI*2/3;
+    for(let i=0;i<2;i++){
+      const a=i*Math.PI;
       const piece=put(this.heldCue,new THREE.OctahedronGeometry(1,0),this.holdMaterial,
-        [Math.cos(a)*.53,Math.sin(a)*.53,-.04],[.19,.13,.35]);piece.rotation.z=a;piece.renderOrder=90;
+        [Math.cos(a)*.61,Math.sin(a)*.61,-.04],[.089,.165,.145]);piece.rotation.z=a;piece.renderOrder=90;
     }
     this.launchGlyph=emblem('play',this.holdMaterial);this.launchGlyph.scale.setScalar(.38);
     this.launchGlyph.renderOrder=101;this.launchGlyph.position.set(0,-.77,.24);this.launchGlyph.traverse(o=>{o.renderOrder=91;});this.shield.add(this.launchGlyph);
     this.launchGlyph.traverse(o=>o.layers.set(1));
     this.bindGems=[];
     for(let i=0;i<3;i++){const m=put(this.shield,new THREE.OctahedronGeometry(.14,0),this.holdMaterial,[-.35+i*.35,.98,.58]);m.renderOrder=90;this.bindGems.push(m);}
-
-  }
-  createBubble(){
-    const root=new THREE.Group();root.name='Rising magic bubble';root.visible=false;this.scene.add(root);
-    const shell=put(root,new THREE.SphereGeometry(.68,24,16),new THREE.MeshPhysicalMaterial({
-      color:0xceefff,transparent:true,opacity:.23,depthWrite:false,roughness:.08,metalness:.03,clearcoat:1,iridescence:1,envMapIntensity:1.5}));shell.renderOrder=8;
-    const icons={};for(const [kind,color] of Object.entries(COLORS)){
-      const symbol=emblem(kind,crystal(color,{metalness:.08,emissiveIntensity:.34}));symbol.scale.setScalar(.68);root.add(symbol);icons[kind]=symbol;
-    }root.userData={shell,icons};return root;
   }
   makeBall() {
-    const geometry=new THREE.IcosahedronGeometry(RULES.ballRadius,2);
-    const mainCore=new THREE.Mesh(geometry,ballMaterial());
-    const sideCore=new THREE.Mesh(geometry,ballMaterial());
+    const geometry=new THREE.IcosahedronGeometry(RULES.ballRadius,3);
+    const mainCore=new THREE.Mesh(geometry,ballMaterial(this.clock));
+    const sideCore=new THREE.Mesh(geometry,ballMaterial(this.clock));
     const halo=()=>new THREE.Sprite(new THREE.SpriteMaterial({
       map:this.glowMap,transparent:true,blending:THREE.AdditiveBlending,
       depthTest:true,depthWrite:false,toneMapped:false
@@ -109,11 +98,14 @@ export class CrystalWorld extends CrystalField {
     this.dragon.userData.update(t,rise,g.dragonResponse.at(t));
     const color=this.heatColor; color.setRGB(...depthHeat(this.game.ball.z),THREE.SRGBColorSpace);
     this.ball.material.uniforms.uColor.value.copy(color);
-    this.ballHalo.material.color.copy(color);this.ballHalo.material.opacity=.44;
+    const contact=1-THREE.MathUtils.smoothstep(t-Math.max(g.lastShieldAt,g.lastLaunchAt,g.lastHitTime || -100),0,.23);
+    this.ball.material.uniforms.uImpact.value=contact;
+    this.ballHalo.material.color.copy(color);this.ballHalo.material.opacity=.32+.16*contact;
     this.ghost.position.copy(this.ball.position);
     const [glow, core] = this.ghost.children;
     glow.material.color.copy(color);
-    glow.material.opacity = .34;
+    glow.material.opacity=.25+.20*contact;
+    core.material.uniforms.uImpact.value=contact;
     core.material.uniforms.uColor.value.copy(color);
     this.predictor.material.uniforms.uTint.value.copy(color);
     const u=this.crystals.material.uniforms;
@@ -128,21 +120,18 @@ export class CrystalWorld extends CrystalField {
     this.ghost.scale.setScalar(mainBallDepthScale(g.ball.z));
 
     this.sea.update(t,rise);
-    this.heldCore.scale.setScalar(1+Math.sin(t*3)*.08);
-    this.holdMaterial.color.set(g.readyReason==='capture'?0xd2a0ff:0x87fff2);
+    this.heldCore.scale.setScalar(1.27+Math.sin(t*3)*.046);
+    this.holdMaterial.color.set(g.readyReason==='capture'?0xc285ff:0x4afde7);
     this.heldCore.material.uniforms.uColor.value.copy(this.holdMaterial.color);
-    this.heldCue.rotation.z=t*.4;
+    this.heldCue.rotation.z=.22*Math.sin(t*1.66);
 
     this.bindGems.forEach((m,i)=>{m.visible=i<g.effects.bind;});
     const grow=g.shieldRadius/RULES.shieldRadius,hit=clamp(1-(t-g.lastShieldAt)/.22,0,1);
     this.shield.scale.set(grow,grow,1-.18*hit);
-    this.shield.userData.flash.value=hit;
+    this.shield.userData.paint(t-g.lastShieldAt,g.lastShieldOffset,
+      g.effects.bind>0 || (g.held && g.readyReason==='capture'),g.effects.wide>0);
     this.launchGlyph.scale.setScalar(.39*(1+Math.sin(t*3)*.12));
-    this.bubbles.forEach((root,i)=>{
-      const orb=g.powerups[i];root.visible=!!orb;if(!orb)return;
-      root.position.set(orb.x,orb.y,orb.z);root.userData.shell.material.color.set(COLORS[orb.kind]);
-      for(const [kind,icon] of Object.entries(root.userData.icons))icon.visible=kind===orb.kind;
-    });
+    this.bubbles.forEach((root,i)=>root.userData.update(g.powerups[i],t));
   }
   showSeal(seal,crown,shield){
     this.crystals.material.uniforms.uSeal.value=seal;
@@ -170,8 +159,6 @@ export class CrystalWorld extends CrystalField {
       this.launchGlyph.position.set(0,-.74,0).applyQuaternion(q);
       this.launchGlyph.position.z=.20;
     }
-    for(const root of this.bubbles)if(root.visible) {
-      for(const icon of Object.values(root.userData.icons))if(icon.visible)icon.quaternion.copy(q);
-    }
+    for(const root of this.bubbles)if(root.visible)root.userData.align(camera,side);
   }
 }
