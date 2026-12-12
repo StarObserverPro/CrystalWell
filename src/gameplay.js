@@ -2,6 +2,10 @@ import { CrystalWellGame, RULES, clamp } from './physics.js';
 import { QUALITY } from './quality.js';
 
 export const PICKUPS = Object.freeze(['wide', 'slow', 'bind', 'treasure']);
+export const PICKUP_SPEED = 1.65;
+export function canCatchPickup(orb,shield,radius) {
+  return Math.hypot(orb.x-shield.x,orb.y-shield.y)<=radius+orb.radius*.45;
+}
 export const SPELL_LIMITS = Object.freeze({ wide: 18, slow: 14, bind: 3 });
 export const SCORE = Object.freeze({ brick: 10, bubble: 100, treasure: 500, clear: 1000, life: 500 });
 
@@ -174,9 +178,9 @@ export class AdventureGame extends CrystalWellGame {
     if (this.state === 'won' || this.state === 'lost' || this.state === 'respawning') return;
     for (const orb of this.powerups) {
       const oldZ = orb.z;
-      orb.z += dt * 1.65;
+      orb.z += dt * PICKUP_SPEED;
       if (!orb.collected && oldZ <= RULES.shieldZ && orb.z >= RULES.shieldZ &&
-          Math.hypot(orb.x - this.shield.x, orb.y - this.shield.y) <= this.shieldRadius + orb.radius * .45) {
+          canCatchPickup(orb, this.shield, this.shieldRadius)) {
         this.collectPickup(orb);
       }
     }

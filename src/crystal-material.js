@@ -18,7 +18,8 @@ export function makeCrystalMaterial(tracking) {
       attribute vec3 aOpenPositive, aOpenNegative;
       attribute vec4 aEcho;
       varying vec4 vTide;
-      uniform float uTime,uMotion;
+      uniform float uTime,uMotion,uSeal;
+      varying float vSettle;
       varying vec3 vWorld, vTint;
       varying vec2 vFace, vShift;
       varying float vSeed, vLevel, vTop, vShade;
@@ -27,11 +28,23 @@ export function makeCrystalMaterial(tracking) {
         float open=dot(max(normal,vec3(0)),aOpenPositive)+dot(max(-normal,vec3(0)),aOpenNegative);
         if(open<.5){gl_Position=vec4(2.,2.,2.,1.);return;}
         vec3 center=instanceMatrix[3].xyz;
-        vWorld=center+position;
         vTop=normal.z;
         vFace=uv*2.-1.;
         vLevel=clamp((center.z+${(-RULES.brickBottom).toFixed(2)})/${((RULES.levels-1)*RULES.brickStep).toFixed(2)},0.,1.);
         vSeed=fract(dot(center,vec3(.37173,.64389,.4123)));
+        // The camera looks down at an angle. Keep the last opening above
+        // the projected eyes as successive layers close from the rim.
+        vSettle=1.;
+        if(uSeal<1.){
+          vec2 fromBrow=center.xy+vec2(.45,1.54+1.83*vLevel);
+          float sector=atan(fromBrow.y,fromBrow.x);
+          float radius=length(fromBrow)+.43*cos(10.*sector+vLevel);
+          float start=.58*(1.-clamp(radius/10.15,0.,1.))+.12*vLevel+.048*vSeed;
+          vSettle=smoothstep(start,start+.24,uSeal);
+          if(vSettle<.002){gl_Position=vec4(2.,2.,2.,1.);return;}
+        }
+        vWorld=center+position*mix(.74,1.,vSettle);
+        vWorld.z+=.42*(1.-vSettle);
         vTint=instanceColor;
         // One warped wavefront spans the entire volume. Sample it at the
         // exposed vertices so both views see the same light move through a cut.
@@ -62,7 +75,8 @@ export function makeCrystalMaterial(tracking) {
       varying vec3 vWorld, vTint;
       varying vec2 vFace, vShift;
       varying float vSeed, vLevel, vTop, vShade;
-      uniform float uTime,uSide,uIsolation,uSeal;
+      uniform float uTime,uSide,uIsolation;
+      varying float vSettle;
       uniform vec4 uStrike;
       uniform vec3 uBall;
       float cut(vec2 p){return max(max(p.x,p.y),.595*(p.x+p.y));}
@@ -155,8 +169,9 @@ export function makeCrystalMaterial(tracking) {
         if(uIsolation==2.){col=vTint*shade*.55;alpha=.56;}
         if(uIsolation==3.){col=vec3(.015,.12,.34)*sweep+vec3(.36,.75,1.)*filament;alpha=.92;}
         if(uIsolation==4.){col=vec3(.008,.015,.046)+signal*vTide.w+vec3(.7,.28,.04)*echo;alpha=.9;}
-        float settle=smoothstep(0.,.47,uSeal-.40*vLevel-.10*vSeed);
-        col+=mix(tint,vec3(.25,.93,1.),.62)*(4.*settle*(1.-settle))*stepCut*(.10+.64*max(key,0.));
+        float settle=vSettle;
+        vec3 glaze=mix(vec3(.95,.58,.15),vec3(.12,.78,1.),settle);
+        col+=glaze*(4.*settle*(1.-settle))*stepCut*(.26+.71*max(key,0.));
         gl_FragColor=vec4(col,outline*min(1.,alpha+echo*.20)*settle);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -1,10 +1,10 @@
-# Crystal Well gameplay contract (v0.7.3)
+# Crystal Well gameplay contract (v0.7.4)
 
-See the [flight, shield and group lighting notes](TIDAL-LIGHT.md), [profile and impact notes](DRAGON-RESPONSE.md), [opening and occlusion notes](AWAKENING.md) and the [v0.7 rendering baseline](PRISM.md). The v0.6 face placement and 30° nose-down ear-axis rotation form the bind pose. The current profile adjustment applies once on load to both the drawing mesh and the source contact samples. Rendering uses a lighter, separately baked mesh. The ten-part crystal rim and broad ocean remain visual scenery. The collision disk still ends at the well wall.
+See the [pickup and warm-up notes](CATCH-LIGHT.md), [flight, shield and group lighting notes](TIDAL-LIGHT.md), [profile and impact notes](DRAGON-RESPONSE.md), [opening and occlusion notes](AWAKENING.md) and the [v0.7 rendering baseline](PRISM.md). The v0.6 face placement and 30° nose-down ear-axis rotation form the bind pose. The current profile adjustment applies once on load to both the drawing mesh and the source contact samples. Rendering uses a lighter, separately baked mesh. The ten-part crystal rim and broad ocean remain visual scenery. The collision disk still ends at the well wall.
 
 ## Player-facing experience
 
-On first launch in landscape, a separate orthographic camera frames the existing dragon beside the title 水晶之井. The eyes open under a passing light and a cut jewel turns above the title. The simulation clock stays still. A press or tap skips the shot and leaves the ball held. Reduced motion uses a short, still view. A restart bypasses this sequence.
+On first launch in landscape, a separate orthographic camera frames the existing dragon beside the title 水晶之井. The eyes open under a passing light and a cut jewel turns above the title. The dragon raises its head as the jewel lands on the moving brow. The light spreads to the rim and the layers close inwards, leaving the eyes visible until near the end. The simulation clock stays still. A press or tap skips the shot and leaves the ball held. Reduced motion uses a short, still view. A restart bypasses this sequence.
 
 The renderer draws button faces, digits, life crystals, progress indicators, spell emblems and the portrait prompt. Solid inlays sit above shaded panels. Transparent DOM controls supply accessibility and input, with touch targets at least 44 CSS pixels across.
 
@@ -32,7 +32,11 @@ In the main view, a shaded sphere shows the ball at its actual flight position t
 
 Each actually removed crystal scores 10 points, with a hit-chain multiplier up to ×4. Automatic resonance and tail collapse score at base rate. Clear bonus: 1,000 plus 500 per remaining life, once only. Restart clears score/effects and restores exactly three lives.
 
+Each of the three life slots keeps its position. A lost heart dims to an empty socket after a short fracture flash. Reduced motion removes the flash and decorative drift from the hearts, ball, shield and pickup guides.
+
 The rising glass tokens have four different outlines and share their symbols and colours with the status display. Catch them with the shield at the opening. A missed token costs no life.
+
+In the main camera the hollow target is at (pickup X, pickup Y, 10.55). A tether shows the projected vertical gap. Two arcs fill in the final three seconds of ascent at 1.65 units per second. A gold pair of brackets uses the same overlap rule as collection, XY distance ≤ current shield radius + 0.45 × token radius. It signals current alignment only. The token still needs to cross the plane while aligned. Slow affects the ball alone. Collected or passed tokens lose the target immediately.
 
 | Token | Effect | Status display |
 | --- | --- | --- |
@@ -44,6 +48,8 @@ The rising glass tokens have four different outlines and share their symbols and
 The three spells each give 100 points on pickup. Timers run only while the ball flies. Losing the ball clears active spells.
 
 ## Rendering contract
+
+After the first portrait the renderer submits material groups in short idle turns, including the offscreen side target. The reduced-motion portrait stays still. Skipping never waits on the preheat queue. Only later play effects may continue to warm while the ball is held.
 
 The main canvas respects device density up to 1.6 on desktop and 1.65 on touch, with area budgets of 2.8 and 1.5 million pixels. The cached side target fits within 530 by 860 pixels. There are 448 reusable particle slots. F toggles the frame meter. The meter samples actual presentation timestamps.
 

@@ -13,19 +13,23 @@ import { ballDepthScale,mainBallDepthScale,depthHeat } from './visual-math.js';
 import { put } from './model-kit.js';
 import { emblem } from './icons-3d.js';
 import { ballMaterial, occultedArc, landingReticle, aimPoint } from './flight-optics.js';
+import { pickupGuides } from './pickup-guides.js';
 import { pickupPool } from './pickups.js';
 
 export class CrystalWorld extends CrystalField {
   constructor(scene,game){
     super(scene,game);
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.clock={value:0};
+    this.polish=reduced?{value:0}:this.clock;
     this.heatColor=new THREE.Color();
     this.glowMap=createGlowTexture();
     const tide=tideTexture();
     scene.environment=crystalEnvironment();
     scene.background=new THREE.Color(0x040a1b);
     this.portrait={value:0};
-    scene.add(nightSky(tide,this.clock,this.portrait));
+    this.sky=nightSky(tide,this.clock,this.portrait);
+    scene.add(this.sky);
     this.sea=new MagicSea(scene,tide);
     this.rim=crown(scene,this.clock,this.tracking);
     const sky=new THREE.HemisphereLight(0xa2c8ff,0x211945,.31);
@@ -35,17 +39,19 @@ export class CrystalWorld extends CrystalField {
     const rim=new THREE.DirectionalLight(0x6d70ff,1.45);
     rim.position.set(5,8,2);
     scene.add(sky,key,rim);
-    this.shield=makeAegis(this.clock,this.tracking);
+    this.shield=makeAegis(this.polish,this.tracking);
     scene.add(this.shield);
     this.makeBall();
     this.dragon=makeDragon(this.coverage,tide,this.clock,this.portrait);
     scene.add(this.dragon);
-    this.bubbles=pickupPool(scene,QUALITY.maxBubbles,matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.bubbles=pickupPool(scene,QUALITY.maxBubbles,reduced);
+    this.guides=pickupGuides(QUALITY.maxBubbles,this.tracking,reduced);
+    scene.add(this.guides);
     this.holdMaterial=new THREE.MeshBasicMaterial({color:0x87fff2,transparent:true,opacity:.98,toneMapped:false,
       depthTest:true,depthWrite:false,side:THREE.FrontSide});
     this.heldCue=new THREE.Group();this.heldCue.name='Above-shield held-ball beacon';this.shield.add(this.heldCue);
     this.heldCue.position.z=.46;this.heldCue.renderOrder=100;
-    this.heldCore=put(this.heldCue,this.ball.geometry,ballMaterial(this.clock));
+    this.heldCore=put(this.heldCue,this.ball.geometry,ballMaterial(this.polish));
     this.heldCore.renderOrder=90;
     // Solid cradle pieces ABOVE the shield, depth-tested against the metal and the sphere.
     for(let i=0;i<2;i++){
@@ -61,8 +67,8 @@ export class CrystalWorld extends CrystalField {
   }
   makeBall() {
     const geometry=new THREE.IcosahedronGeometry(RULES.ballRadius,3);
-    const mainCore=new THREE.Mesh(geometry,ballMaterial(this.clock));
-    const sideCore=new THREE.Mesh(geometry,ballMaterial(this.clock));
+    const mainCore=new THREE.Mesh(geometry,ballMaterial(this.polish));
+    const sideCore=new THREE.Mesh(geometry,ballMaterial(this.polish));
     const halo=()=>new THREE.Sprite(new THREE.SpriteMaterial({
       map:this.glowMap,transparent:true,blending:THREE.AdditiveBlending,
       depthTest:true,depthWrite:false,toneMapped:false
@@ -128,8 +134,9 @@ export class CrystalWorld extends CrystalField {
     this.bindGems.forEach((m,i)=>{m.visible=i<g.effects.bind;});
     const grow=g.shieldRadius/RULES.shieldRadius,hit=clamp(1-(t-g.lastShieldAt)/.22,0,1);
     this.shield.scale.set(grow,grow,1-.18*hit);
+    const incoming=this.guides.userData.track(g);
     this.shield.userData.paint(t-g.lastShieldAt,g.lastShieldOffset,
-      g.effects.bind>0 || (g.held && g.readyReason==='capture'),g.effects.wide>0);
+      g.effects.bind>0 || (g.held && g.readyReason==='capture'),g.effects.wide>0,incoming);
     this.launchGlyph.scale.setScalar(.39*(1+Math.sin(t*3)*.12));
     this.bubbles.forEach((root,i)=>root.userData.update(g.powerups[i],t));
   }
@@ -139,6 +146,7 @@ export class CrystalWorld extends CrystalField {
     const mount=this.rim.userData.mount;
     mount.visible=crown>0;
     mount.scale.setScalar(1+2.35*(1-crown)**2);
+    mount.rotation.z=-.19*(1-crown)**2;
     // Scale around the lip, not the world origin.
     mount.position.z=10.55*(1-mount.scale.z);
     this.shield.visible=shield>0;

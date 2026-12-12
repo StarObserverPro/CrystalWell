@@ -78,8 +78,11 @@ export function pickupPool(scene,count,reduced) {
     });
     const u=face.material.uniforms;
     root.userData.update=(orb,t)=>{
-      root.visible=!!orb;
-      if(!orb)return;
+      const past=orb ? orb.z-RULES.shieldZ : 0;
+      root.visible=!!orb && past<.54;
+      if(!root.visible)return;
+      root.userData.scale=(.80+.22*THREE.MathUtils.smoothstep(past,-6,0))*
+        (1-THREE.MathUtils.smoothstep(past,0,.55));
       root.position.set(orb.x,orb.y,orb.z);
       const kind=PICKUPS.indexOf(orb.kind);
       const near=1-THREE.MathUtils.smoothstep(Math.abs(orb.z-RULES.shieldZ),0,2.7);
@@ -98,7 +101,7 @@ export function pickupPool(scene,count,reduced) {
       const order=8+z*.0002;
       face.renderOrder=order;
       for(const mesh of root.userData.current.children)mesh.renderOrder=order+.000001;
-      root.scale.setScalar(side?1.16:1.);
+      root.scale.setScalar(side?1.16*root.userData.scale:root.userData.scale);
     };
     return root;
   });

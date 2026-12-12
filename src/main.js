@@ -6,6 +6,7 @@ import { SculptedHUD } from './hud-3d.js';
 import { CrystalWorld } from './world.js';
 import { composition, MAIN_FOCUS_Z, sideViewDistance } from './composition.js';
 import { viewBasis, depthHeat, FrameMeter } from './visual-math.js';
+import { preheat } from './preheat.js';
 import { Opening } from './opening.js';
 import { JEWELS } from './pickups.js';
 import { MagicMotes } from './vfx.js';
@@ -53,7 +54,8 @@ hud.scene.environment=scene.environment;
 let assetsReady=false;
 world.dragon.userData.readyPromise.then(()=>{
   assetsReady=true;
-  if (renderSuspended || skipRequested) opening.finish();
+  if (skipRequested) endOpening();
+  else if (renderSuspended) opening.finish();
   previousTime=performance.now();
   world.update(0,game.time);updateHud();
   lastSideFrame=-1e5;
@@ -110,14 +112,8 @@ const keys = new Set();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 world.crystals.material.uniforms.uMotion.value=+!reducedMotion;
 const opening=new Opening(world,app,reducedMotion);
-// Keep the portrait cheap. On drivers with background compilation, start one
-// group of later shaders per interval, after the first visible portrait.
-const warmup=renderer.extensions.has('KHR_parallel_shader_compile') ? [
-  [.08,world.crystals,topCamera,scene], [.14,world.sea.mesh,topCamera,scene],
-  [.21,world.rim.userData.mount,topCamera,scene], [.28,world.shield,topCamera,scene],
-  [.35,hud.scene,hud.camera,hud.scene], [.42,world.bubbles[0],topCamera,scene],
-  [.49,world.ghost,topCamera,scene]
-] : [];
+const heat=preheat(renderer,world,hud,vfx,topCamera,sideCamera,sideTarget,screenScene,screenCamera,opening,
+  ()=>!document.hidden&&playingLandscape&&!renderSuspended&&(opening.active||(game.held&&!paused)));
 let skipRequested=false;
 let soundEnabled = true;
 let audioContext = null;
@@ -276,7 +272,7 @@ function ownsGesture(event) {
 function endOpening(){
   if(!opening.active)return;
   if(!assetsReady){skipRequested=true;return;}
-  opening.finish();warmup.length=0;cancelGesture();keys.clear();accumulator=0;lastSideFrame=-1e5;
+  opening.finish();heat.handoff();cancelGesture();keys.clear();accumulator=0;lastSideFrame=-1e5;
   frameMeter.reset();previousTime=performance.now();
   updateCameras();updateHud();
 }
@@ -492,15 +488,18 @@ function frame(now) {
   if(opening.active){
     const progress=opening.advance(now);
     if(progress<1){
-      drawOpening(progress,now);
-      if(warmup.length && progress>=warmup[0][0] && progress<.58){
-        const [,node,camera,target]=warmup.shift();
-        renderer.compileAsync(node,camera,target);
+      // In reduced motion the portrait is still. Leave it on screen and
+      // give compilation the spare frames. Resize/visibility resets drawn.
+      if((!opening.short||!opening.drawn)&&heat.canDraw(now)){
+        drawOpening(progress,now);
+        heat.submitted(now);
       }
+      heat.schedule();
       return;
     }
     endOpening();render(now);return;
   }
+  if(game.held)heat.schedule();
   if(game.state!=='won')updateCameras();
   if (!paused && !simulationFrozen) {
     reprojectPointer();
@@ -538,7 +537,7 @@ requestAnimationFrame(frame);
 
 if (new URLSearchParams(location.search).has('qa')) {
   window.__crystalWell = { game, world, renderer, topCamera, sideCamera, frameMeter, hud, sideTarget, quality: QUALITY, reset,
-    opening,
+    opening,heat,
     introAt(unit) {
       opening.active=true;opening.elapsed=unit*opening.duration;opening.last=null;
       app.classList.add('opening');updateCameras();lastSideFrame=-1e5;

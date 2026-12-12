@@ -86,7 +86,20 @@ export function ballMaterial(clock) {
         col+=hot*silk*mantle*(.10+.34*fine);
         float rim=smoothstep(.81,1.,r);
         col+=mix(hot,vec3(.58,.92,1.),.49)*rim*(.47+.46*h*h);
-        vec2 a=p-vec2(-.34,.425),b=p-vec2(.39,-.545);
+        // A moving strip and its much smaller return, confined to the mantle.
+        // Fade before either would turn into a flickering single pixel.
+        float t=uTime*1.48;
+        vec2 drift=vec2(.047*sin(t),.034*cos(t*.74));
+        vec2 a=p-vec2(-.34,.425)-drift,b=p-vec2(.39,-.545)+drift*.84;
+        vec2 axis=vec2(cos(t*.77),sin(t*.77));
+        float angle=dot(p,axis);
+        float roll=dot(p,vec2(-axis.y,axis.x));
+        float film=abs(angle+.17*roll*roll-.63);
+        float flute=(1.-smoothstep(.016,.059+.38*px,film))*smoothstep(.41,.74,r);
+        float split=smoothstep(.08,.79,roll)*(1.-smoothstep(.85,1.,r));
+        float spark=exp(-155.*(film*film+(roll-.48)*(roll-.48)));
+        col+=fine*(vec3(.46,.82,1.)*.34*flute*split+vec3(1.,.92,.78)*spark*.58);
+        col+=hot*fine*.14*flute*(1.-split);
         float soft=exp(-dot(a,a)*9.);
         float window=exp(-dot(a,a)*52.);
         float bead=exp(-dot(b,b)*135.);

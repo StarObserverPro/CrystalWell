@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import { checkEntrance,checkDepthOrder } from './entrance-browser.mjs';
+import { checkBeacons } from './beacon-browser.mjs';
 import { checkTide } from './tide-browser.mjs';
 import { checkDragon } from './dragon-browser.mjs';
 import { checkTouchPad } from './touch-pad-browser.mjs';
@@ -354,6 +355,7 @@ try{
   assert.ok(metrics.firstHit.hits>0 && metrics.firstHit.points>0 && metrics.firstHit.score>0);
   await shot('first-hit');
   metrics.tide=await checkTide(page);
+  metrics.beacons=await checkBeacons(page);
   await page.evaluate(()=>{const q=window.__crystalWell;q.reset();q.freeze();q.refresh();});
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);
   await shot('portrait');

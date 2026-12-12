@@ -46,15 +46,59 @@ export function keystone() {
   const gem=new THREE.Mesh(g,mat);
   gem.layers.set(1);gem.frustumCulled=false;gem.renderOrder=101;
   gem.visible=false;
-  gem.userData.place=(w,h,p,fade,offset)=>{
+  // Trace the last section of the jewel's curved flight with a narrow strip.
+  // It starts in title coordinates and lands on the projected brow bone.
+  const flight={value:new THREE.Vector4()},travel={value:0},glow={value:0};
+  const ribbon=new THREE.Mesh(new THREE.PlaneGeometry(1,1,36,1),
+    new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,depthTest:false,toneMapped:false,
+      blending:THREE.AdditiveBlending,
+      uniforms:{flight,travel,glow,frame},
+      vertexShader:`
+        uniform vec4 flight,frame;
+        uniform float travel;
+        varying vec2 strip;
+        void main(){
+          float t=travel*mix(.38,1.,uv.x);
+          vec2 d=flight.zw-flight.xy;
+          vec2 tangent=d+vec2(.20,.99)*(1.-2.*t);
+          vec2 side=normalize(vec2(-tangent.y,tangent.x));
+          vec2 at=mix(flight.xy,flight.zw,t)+vec2(.20,.99)*t*(1.-t);
+          strip=vec2(uv.x,uv.y*2.-1.);
+          gl_Position=vec4(at+side*strip.y*vec2(frame.zw)*.72,0.,1.);
+        }`,
+      fragmentShader:`
+        uniform float travel,glow;
+        varying vec2 strip;
+        void main(){
+          float x=strip.x,y=strip.y;
+          float tail=smoothstep(.0,.9,x);
+          float braid=abs(y-.34*(1.-x)*sin(x*13.+travel*9.));
+          float light=tail*(exp(-abs(y)*3.)*.54+exp(-abs(y)*21.)+.48*exp(-braid*37.));
+          gl_FragColor=vec4(mix(vec3(.08,.64,1.),vec3(1.,.86,.5),x*x),glow*light);
+          #include <colorspace_fragment>
+        }`
+    }));
+  ribbon.frustumCulled=false;ribbon.layers.set(1);ribbon.renderOrder=100;
+  gem.add(ribbon);
+  gem.userData.place=(w,h,p,brow)=>{
+    const smooth=THREE.MathUtils.smoothstep;
+    const fade=1-smooth(p,.553,.599);
     gem.visible=fade>.001;
     if(!gem.visible)return;
     // Match the title's em size without measuring the DOM during playback.
     const compact=w/h<=1.25;
     const size=compact?w*.074:Math.min(w*.0805,h*.15);
-    const x=(compact ? .23 : .237)*w-4.7*size*offset/100;
-    frame.value.set(2*x/w-1,1-2*(.52*h-1.48*size)/h,size/w,size/h);
-    phase.value=.17+p*3.72;alpha.value=fade;
+    const startX=2*(compact ? .23 : .237)-1,startY=1-2*(.52*h-1.48*size)/h;
+    const t=smooth(p,.293,.556),arc=t*(1-t);
+    const s=size*(1-.49*t+.16*Math.sin(Math.PI*t));
+    const x=startX+(brow.x-startX)*t+.20*arc;
+    const y=startY+(brow.y-startY)*t+.99*arc;
+    frame.value.set(x,y,s/w,s/h);
+    flight.value.set(startX,startY,brow.x,brow.y);
+    travel.value=t;glow.value=smooth(p,.309,.386)*(1-smooth(p,.502,.569));
+    ribbon.visible=glow.value>.001;
+    phase.value=.17+p*3.72+2.47*t;alpha.value=fade;
   };
   return gem;
 }

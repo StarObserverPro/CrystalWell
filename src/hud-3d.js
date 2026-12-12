@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { crystal, put, polygon } from './model-kit.js';
 import { emblem } from './icons-3d.js';
 import { control, spellBadge, scoreShade } from './hud-buttons.js';
+import { heartGems } from './heart-gems.js';
 import { ShieldPad } from './shield-pad.js';
 
 const SEGMENTS = { '0':[0,1,2,3,4,5], '1':[1,2], '2':[0,1,6,4,3], '3':[0,1,6,2,3],
@@ -42,20 +43,14 @@ export class SculptedHUD {
     this.ice=crystal(0x9cdfe7,{metalness:.12,roughness:.12});
     this.icon=new THREE.MeshBasicMaterial({color:0xfce9c0,toneMapped:false});
     this.bezel=new THREE.MeshBasicMaterial({color:0xc59853,toneMapped:false});
-    this.lapis=crystal(0x0bead4,{emissiveIntensity:.22,roughness:.18,metalness:.46});
     this.gold=crystal(0xffd794,{metalness:.15,emissiveIntensity:.08});
     this.violet=crystal(0xc3a2ed,{metalness:.28,emissiveIntensity:.18});
     this.dim=new THREE.MeshBasicMaterial({color:0x41627b,toneMapped:false});
     this.content=new THREE.Group();this.scene.add(this.content);
     this.shieldPad=new ShieldPad();this.content.add(this.shieldPad);
     this.scoreShade=scoreShade();this.content.add(this.scoreShade);
-    this.lives=new THREE.Group();this.content.add(this.lives);this.lifeGems=[];
-    for(let i=0;i<3;i++) {
-      const life=put(this.lives,new THREE.OctahedronGeometry(12,0),this.lapis,[i*30,0,0]);
-      life.rotation.set(.23,.26,.0);
-      put(this.lives,new THREE.OctahedronGeometry(13.8,0),this.bezel,[i*30,0,-6],[.85,1,.24]);
-      this.lifeGems.push(life);
-    }
+    this.lives=heartGems(matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.content.add(this.lives);
     this.scoreGroup=new THREE.Group();this.content.add(this.scoreGroup);
     const trophy=put(this.scoreGroup,new THREE.OctahedronGeometry(1),this.bezel,[-22,0,0],[1.25,12,1]);
     trophy.rotation.z=-.08;
@@ -143,11 +138,7 @@ export class SculptedHUD {
     this.score.set(String(g.score).padStart(6,'0'));
     this.scoreGroup.scale.setScalar(s*(1+Math.max(0,1-(g.time-g.lastScoreAt)/.3)*.025));
     this.combo.set(g.multiplier);this.combo.visible=g.multiplier>1;
-    this.lifeGems.forEach((m,i)=>{
-      m.material=i<g.lives?this.lapis:this.dim;
-      m.scale.set(.79,1.03,.64);
-      m.rotation.y=.29*Math.sin(time*.92+i*1.24);
-    });
+    this.lives.userData.paint(g);
     this.litGems.count=Math.ceil(20*(g.total-g.remaining)/g.total);
     this.dimGems.count=20-this.litGems.count;
     for(const icon of Object.values(this.effectIcons))icon.userData.update(g);

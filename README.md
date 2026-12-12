@@ -26,6 +26,16 @@ Open [localhost:8000](http://localhost:8000). Deploy the complete `dist` directo
 
 Run `npm run offline` to create `artifacts/CrystalWell.html`. This is a separate, self-contained edition you can open directly from disk. For development, serving the repository root also works. The unbundled entry loads Three.js 0.187.0 from jsDelivr.
 
+## v0.7.4 · Catching spells in the main view
+
+A hollow ring marks where a rising pickup will reach the shield. Watch the gap shrink as it rises. The two arcs fill during the last three seconds. When gold brackets appear, hold the shield there until the token reaches it. Losing a life leaves an empty heart socket in the top-left display.
+
+The title jewel flies to the dragon’s brow. A wave travels to the rim, then the crystals close around the eyes. The game prepares the two cameras and first-serve effects during this shot. You can skip it at any point.
+
+[Projection, opening, warm-up and measurements (中文)](docs/CATCH-LIGHT.md)
+
+![The first green token approaching the shield in a single rally](docs/prism/guides.webp)
+
 ## v0.7.3 · Light across the crystal field
 
 The two cameras now draw a smooth glass ball with a bright lower crescent. The shield ripples from the point of contact. A band of cool light travels across the well, while a warmer wave spreads through the crystals still connected to each break.

@@ -117,12 +117,16 @@ function sculptMaterial(motion, rise, pulse, coverage, tide, clock, portrait, re
       outgoingLight+=rim*(.13*caustic+glint*(.52+.26*gold))*ao*fade;
       // Bright caustics strike wet edges even under the seal.
       outgoingLight=outgoingLight*shade+rim*(.17*edge+.08*caustic)*ao*fade;
-      float submerged=smoothstep(8.8,13.3,length(cwDragonPosition.xy))*(1.-revealed);
+      // During the pullback the tips of the whiskers and horns cross the
+      // waterline first. Fade their portrait lighting before the head sinks.
+      float immersion=cwTime<0.?smoothstep(-2.04,-.94,cwTime):0.;
+      float submerged=smoothstep(8.8,13.3,length(cwDragonPosition.xy))*
+        (1.-revealed*(1.-immersion));
       outgoingLight=mix(outgoingLight,vec3(.001,.008,.023)+outgoingLight*vec3(.02,.15,.28),submerged);
       // Keep the submerged brow legible in profile. Portrait light is removed as the seal closes.
       if(!isOrthographic) outgoingLight+=vec3(.026,.18,.24)*ao*(edge+.15)*pool;
       outgoingLight*=mix(vec3(1.),mix(vec3(.44,.60,.53),vec3(.74,.45,.19),gold)*(.24+.76*ao),cwPortrait);
-      outgoingLight+=cwPortrait*(vec3(.024,.21,.27)*edge+vec3(.96,.53,.16)*crest*edge)*ao;
+      outgoingLight+=cwPortrait*(vec3(.024,.21,.27)*edge+vec3(.96,.53,.16)*crest*edge)*ao*(1.-submerged);
       // A narrow light passing from crest to muzzle. The lids open into its wake.
       float band=cwDragonPosition.y-.46*cwDragonPosition.x+(cwTime+3.18)*10.;
       float graze=exp(-abs(band)*.43)*cwPortrait;
@@ -158,6 +162,26 @@ export function makeDragon(coverage,tide,clock,portrait) {
   root.userData.fit=DRAGON_FIT;
   root.userData.motion=motion;
   root.userData.ready=false;
+  // A separate gesture for the non-interactive shot. Reuse the neck weights,
+  // but never feed the seal into the live collision or scoring system.
+  const pivot=new THREE.Vector3(...NECK_PIVOT);
+  root.userData.greetSeal=(time,unit,brow)=>{
+    const smooth=THREE.MathUtils.smoothstep;
+    const glance=smooth(unit,.20,.42)*(1-smooth(unit,.42,.56));
+    const lift=smooth(unit,.30,.525)*(1-smooth(unit,.532,.616));
+    const settle=smooth(unit,.545,.64)*(1-smooth(unit,.64,.81));
+    const blink=smooth(unit,.545,.585)*(1-smooth(unit,.59,.726));
+    motion.value.fromArray(headRotation(time,{nod:-1.44*lift+.70*settle,turn:.91*glance-.31*settle}));
+    response.value.x=-.42*lift+.61*settle;
+    response.value.y-=blink*.65;
+    response.value.z=smooth(unit,.45,.54)*(1-smooth(unit,.55,.69));
+    brow.set(-1,2.21,-5.86).sub(pivot).applyMatrix3(motion.value).add(pivot).add(root.position);
+    brow.z-=response.value.x;
+    if(unit>=.55&&unit<.71){
+      response.value.w=.75;
+      impact.value.copy(brow).setW((unit-.55)*3.95);
+    }
+  };
   const url=typeof CW_MODEL==='string'?CW_MODEL:'./assets/dragon/serpent.glb';
   root.userData.readyPromise=new GLTFLoader().loadAsync(url).then(async gltf=>{
     const mesh=gltf.scene.children[0];

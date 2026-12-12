@@ -25,12 +25,19 @@ export async function checkEntrance(page) {
   const stopped=()=>page.evaluate(()=>{
     const {game,world,opening}=window.__crystalWell;
     return !opening.active&&game.held&&game.state==='ready'&&world.crystals.visible&&world.shield.visible&&
-      world.portrait.value===0 && world.rim.userData.mount.scale.x===1 &&
+      !opening.jewel.visible&&!opening.wave.visible&&world.portrait.value===0 && world.rim.userData.mount.scale.x===1 &&
       !document.querySelector('#app').classList.contains('opening');
   });
   assert.ok(await stopped(),'Space skips without launching');
   const handoff=await page.evaluate(()=>{
     const q=window.__crystalWell, w=q.world;
+    const before=q.game.time;
+    q.introAt(.55);
+    const jewel=q.opening.jewel.material.uniforms.frame.value;
+    const brow=q.opening.brow.clone().project(q.opening.camera);
+    const landing=Math.hypot(jewel.x-brow.x,jewel.y-brow.y);
+    q.introAt(.609);
+    const wave=q.opening.wave.visible&&!q.opening.jewel.visible;
     q.introAt(.83);
     const mid=w.crystals.material.uniforms.uSeal.value;
     q.introAt(1);
@@ -42,8 +49,10 @@ export async function checkEntrance(page) {
       const a=point.clone().project(camera),b=point.project(main);
       error=Math.max(error,Math.abs(a.x+1-(b.x+1)*fraction),Math.abs(a.y-b.y));
     }
-    return {error,mid};
+    return {error,mid,landing,wave,clean:!q.opening.wave.visible&&w.rim.userData.mount.rotation.z===0&&
+      q.game.hits===0&&q.game.score===0&&q.game.time===before};
   });
+  assert.ok(handoff.landing<.004&&handoff.wave&&handoff.clean,JSON.stringify(handoff));
   assert.ok(handoff.mid>0 && handoff.mid<1 && handoff.error<1e-6);
   await page.mouse.click(180,220);
   assert.ok(await stopped(),'pointer skip does not become a release');

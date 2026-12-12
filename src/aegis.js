@@ -48,7 +48,7 @@ const optics=`
 export function makeAegis(clock,tracking){
   const root=new THREE.Group(),r=RULES.shieldRadius;
   root.name='Tidal mirror / shield';
-  const shared={uTime:clock,uFlash:{value:0},uHit:{value:new THREE.Vector2()},
+  const shared={uTime:clock,uPickup:{value:new THREE.Vector4()},uFlash:{value:0},uHit:{value:new THREE.Vector2()},
     uJade:{value:new THREE.Color(0x3efdeb)}};
   const radius=r.toFixed(4);
   const metal=new THREE.ShaderMaterial({
@@ -72,7 +72,12 @@ export function makeAegis(clock,tracking){
         vec3 enamel=vec3(.002,.009,.036)+uJade*(.038+.10*sky);
         vec3 col=mix(enamel,gold,smoothstep(.08,.81,gilt));
         float cuts=smoothstep(.72,.99,cos(16.*a));
-        col+=uJade*(.18+.75*cuts)*inlay(r-.869,.017,aa);
+        // A pair of travelling glints inside the channel, not on the catch edge.
+        float tide=cos(2.*a-1.71*uTime+.46*sin(1.3*uTime));
+        float bead=smoothstep(.955,1.,tide);
+        float run=smoothstep(.43,1.,tide);
+        col+=uJade*(.12+.61*cuts+.50*run)*inlay(r-.869,.020,aa);
+        col+=mix(uJade,vec3(1.,.94,.72),bead)*(.08*run+.61*bead)*inlay(r-.871,.043,aa);
         col+=vec3(.17,.091,.031)*bright;
         col+=vec3(1.,.78,.32)*(.72*uFlash+.94*wave(p));
         gl_FragColor=vec4(col,1.);
@@ -94,10 +99,12 @@ export function makeAegis(clock,tracking){
       ${viewClearance}
       ${optics}
       varying vec3 world;
+      uniform vec4 uPickup;
       void main(){
         float r=length(p),aa=clamp(.55*fwidth(r),.009,.08);
         float a=atan(p.y,p.x);
         float flight=clearance(world,uFlight,.73,1.42);
+        float catchLight=clearance(world,uPickup,.78,1.35);
         float lobe=.5+.5*cos(4.*a+.36*sin(uTime*.89));
         float scallop=inlay(r-.49-.173*lobe,.012,aa)*smoothstep(.27,.55,r);
         float rim=inlay(r-.708,.014,aa);
@@ -107,10 +114,17 @@ export function makeAegis(clock,tracking){
         vec3 col=vec3(.002,.014,.061)+uJade*(.016+.19*r*r);
         col+=uJade*(.21*scallop+.50*rim*(.19+.81*curl)+.37*caustic+.094*silk);
         col+=vec3(.53,.91,.99)*silk*caustic;
+        // Two moving reflections fold over the outer third of the lens.
+        float phase=3.*a+1.02*uTime;
+        float fold=.54+.083*sin(phase)+.039*sin(5.*a-1.21*uTime);
+        float gleam=pow(.5+.5*cos(2.*a-1.57*uTime+.38),4.);
+        float fine=inlay(r-fold,.016,aa)*smoothstep(.30,.49,r);
+        float pool=inlay(r-fold-.102,.09,aa)*smoothstep(.39,.67,r);
+        col+=mix(uJade,vec3(.75,.92,1.),gleam)*(.48*fine+.16*pool)*(.22+.78*gleam);
         float surge=wave(p);
         col+=mix(uJade,vec3(1.,.88,.45),.71)*surge*(.41+r);
         float alpha=.36+.46*smoothstep(.09,.68,r)+.21*surge;
-        gl_FragColor=vec4(col,mix(min(.97,alpha),.115,flight));
+        gl_FragColor=vec4(col,mix(min(.97,alpha),.115,max(flight,catchLight)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`});
@@ -138,7 +152,9 @@ export function makeAegis(clock,tracking){
   }
   root.add(seats,stones);
   root.position.z=RULES.shieldZ;
-  root.userData.paint=(age,hit,bind,wide)=>{
+  root.userData.paint=(age,hit,bind,wide,pickup)=>{
+    if(pickup)shared.uPickup.value.set(pickup.x,pickup.y,pickup.z,pickup.radius);
+    else shared.uPickup.value.w=0;
     shared.uFlash.value=1-THREE.MathUtils.clamp(age/.36,0,1);
     shared.uHit.value.copy(hit);
     shared.uJade.value.set(bind?0xe288ff:wide?0x5affac:0x3cf3ff);
