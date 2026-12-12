@@ -4,14 +4,14 @@ import { dragonPose, installDragonSurface } from './dragon-shape.js';
 import { DRAGON_FIT, NECK_PIVOT, headRotation } from './dragon-anatomy.js';
 import { RULES } from './physics.js';
 
-function sculptMaterial(motion, rise, pulse, coverage, tide, clock) {
+function sculptMaterial(motion, rise, pulse, coverage, tide, clock, portrait) {
   const material=new THREE.MeshStandardMaterial({
     color:0xffffff,metalness:0,roughness:.90,envMapIntensity:.09,side:THREE.DoubleSide,
   });
   material.userData.matteBody=true;
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{cwSealRise:rise,cwHeadRotation:motion,cwPulse:pulse,
-      cwCoverage:{value:coverage},cwVeins:{value:tide},cwTime:clock,
+      cwPortrait:portrait,cwCoverage:{value:coverage},cwVeins:{value:tide},cwTime:clock,
       cwNeckPivot:{value:new THREE.Vector3(...NECK_PIVOT)}});
     shader.vertexShader=`attribute vec4 _source;
       attribute vec4 color;
@@ -31,7 +31,7 @@ function sculptMaterial(motion, rise, pulse, coverage, tide, clock) {
       cwInk=color.rgb;
     `);
     shader.fragmentShader=`varying vec3 cwDragonPosition, cwSource, cwInk, cwNormal;
-      uniform float cwSealRise, cwPulse,cwTime;
+      uniform float cwPortrait,cwSealRise, cwPulse,cwTime;
       uniform sampler2D cwCoverage,cwVeins;
       // Fit to the two *surfaces* of the eyes; their normals diverge.
       vec3 iris(){
@@ -50,7 +50,8 @@ function sculptMaterial(motion, rise, pulse, coverage, tide, clock) {
       vec3 jade=mix(vec3(.005,.031,.067),vec3(.012,.22,.21),smoothstep(.08,.95,cwInk.g));
       vec3 bronze=mix(vec3(.11,.023,.007),vec3(.61,.245,.068),cwInk.g*cwInk.g);
       vec3 base=mix(jade,bronze,gold);
-      float wet=mix(smoothstep(-12.,-6.4,cwDragonPosition.z),1.,smoothstep(.0,.13,cwSealRise));
+      float revealed=max(cwPortrait,smoothstep(.0,.13,cwSealRise));
+      float wet=mix(smoothstep(-12.,-6.4,cwDragonPosition.z),1.,revealed);
       vec2 st=cwSource.xy+cwSource.z*vec2(.56,-.4);
       vec3 grain=texture2D(cwVeins,st*1.3).rgb;
       vec3 wash=texture2D(cwVeins,cwDragonPosition.xy*.051+vec2(.009,-.014)*cwTime).rgb;
@@ -60,9 +61,9 @@ function sculptMaterial(motion, rise, pulse, coverage, tide, clock) {
         ${(RULES.cells*RULES.cell).toFixed(2)}+.5;
       float cover=texture2D(cwCoverage,field).r*(1.-smoothstep(.42,.5,max(abs(field.x-.5),abs(field.y-.5))));
       float pool=smoothstep(-13.,-3.8,cwDragonPosition.z);
-      float shade=mix((1.-.81*cover)*(.39+.61*pool),1.,smoothstep(0.,.12,cwSealRise));
+      float shade=mix((1.-(isOrthographic ? .81 : .62)*cover)*(.43+.57*pool),1.,revealed);
       // Keep the whiskers intact outside the contact disk; let the water swallow them.
-      shade*=mix(1.-.82*smoothstep(9.1,14.,length(cwDragonPosition.xy)),1.,smoothstep(0.,.18,cwSealRise));
+      shade*=mix(1.-.82*smoothstep(9.1,14.,length(cwDragonPosition.xy)),1.,revealed);
       float mottling=.50+grain.b*.91;
       diffuseColor.rgb=base*(.06+.94*ao)*(.19+.81*wet)*mottling;
       if(!gl_FrontFacing)diffuseColor.rgb*=.12;
@@ -82,8 +83,12 @@ function sculptMaterial(motion, rise, pulse, coverage, tide, clock) {
       outgoingLight+=rim*(.13*caustic+glint*(.52+.26*gold))*ao*fade;
       // Bright caustics strike wet edges even under the seal.
       outgoingLight=outgoingLight*shade+rim*(.17*edge+.08*caustic)*ao*fade;
-      float submerged=smoothstep(8.8,13.3,length(cwDragonPosition.xy))*(1.-smoothstep(.0,.15,cwSealRise));
+      float submerged=smoothstep(8.8,13.3,length(cwDragonPosition.xy))*(1.-revealed);
       outgoingLight=mix(outgoingLight,vec3(.001,.008,.023)+outgoingLight*vec3(.02,.15,.28),submerged);
+      // Keep the submerged brow legible in profile. Portrait light is removed as the seal closes.
+      if(!isOrthographic) outgoingLight+=vec3(.026,.18,.24)*ao*(edge+.15)*pool;
+      outgoingLight*=mix(vec3(1.),mix(vec3(.62,.68,.68),vec3(.80,.53,.34),gold)*(.53+.53*ao),cwPortrait);
+      outgoingLight+=cwPortrait*(vec3(.033,.19,.22)*edge+vec3(.75,.39,.09)*crest*edge)*ao;
       vec3 e=iris();
       float pupil=smoothstep(.045,.14,abs(e.x)+.12*e.y*e.y);
       vec3 fire=mix(vec3(3.6,1.24,.092),vec3(.29,.036,.001),smoothstep(.16,1.05,dot(e,e)));
@@ -98,7 +103,7 @@ function sculptMaterial(motion, rise, pulse, coverage, tide, clock) {
   return material;
 }
 
-export function makeDragon(coverage,tide,clock) {
+export function makeDragon(coverage,tide,clock,portrait) {
   const root=new THREE.Group();
   root.name='Grab3D Chinese Dragon / jade and gilt';
   root.userData.source='Grab3D Chinese Dragon (CC0-1.0, AI-assisted origin)';
@@ -118,7 +123,7 @@ export function makeDragon(coverage,tide,clock) {
     }
     installDragonSurface(xyz,weights);
     mesh.material.dispose();
-    mesh.material=sculptMaterial(motion,riseUniform,pulse,coverage,tide,clock);
+    mesh.material=sculptMaterial(motion,riseUniform,pulse,coverage,tide,clock,portrait);
     mesh.frustumCulled=false;
     root.add(gltf.scene);
     Object.assign(root.userData,{ready:true,model:gltf.scene,triangles:mesh.geometry.index.count/3,

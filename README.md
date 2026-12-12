@@ -2,9 +2,11 @@
 
 An eight-layer 3D brick breaker for desktop and landscape touch screens. Guide a circular shield over the well, strike crystals, collect rising spells and free the dragon. The left view is for aiming. The right view shows how far the ball has to travel before it reaches you.
 
-![Opening view of the well and the dragon](docs/prism/entry.webp)
+![The opening portrait of the dragon](docs/prism/awakening.webp)
 
 ## Play
+
+First you see the dragon. The camera pulls back as the crystal layers close over it. Click, tap or press Space, Enter or Esc to skip the opening. A separate input launches the first ball. Restart goes straight to the well.
 
 Move over the well with the mouse, or use the arrow keys / WASD. Click or press **Space** to release the ball. **Esc** or **P** pauses, **R** restarts and **F** toggles the frame meter. On a phone, turn sideways and drag on the lower-right disc. Its center and rim map to the center and travel limit of the shield. Lift to launch a ball that was already held when the drag started.
 
@@ -24,6 +26,10 @@ Open [localhost:8000](http://localhost:8000). Deploy the complete `dist` directo
 
 Run `npm run offline` to create `artifacts/CrystalWell.html`. This is a separate, self-contained edition you can open directly from disk. For development, serving the repository root also works. The unbundled entry loads Three.js 0.187.0 from jsDelivr.
 
+## v0.7.1 · Seeing the dragon and tracking the ball
+
+The gold edge of the shield occludes the ball, while the blue lens lets it show through. Four short arcs mark the hidden contour. A separate hollow landing cue fades as you line up the shield. [Opening, depth checks and controls (中文)](docs/AWAKENING.md) covers the design and verification.
+
 ## v0.7 · A seal of cut crystal
 
 Light reaches the dragon as you clear columns of crystal. At the end, the main camera pulls back to follow the body while the second camera stays with the face. This version separates the original contact samples from the display mesh, filters exposed crystals for each camera and shades the cut facets in a single pass.
@@ -37,4 +43,4 @@ Read the [illustrated implementation notes and measurements (中文)](docs/PRISM
 
 ## Assets
 
-The original [Grab3D Chinese Dragon](https://grab3d.com/models/creatures/chinese-dragon/) is licensed CC0-1.0. The [provenance record](assets/dragon/provenance.json) retains the publisher's AI-assisted origin. The repository includes the source GLB, [license](assets/dragon/LICENSE.txt), import procedure and derived `serpent.glb`. A model load failure blocks launch with an error. Other models, symbols and textures are generated in this project. Three.js is MIT-licensed. Both forms of the release include the notices.
+The original [Grab3D Chinese Dragon](https://grab3d.com/models/creatures/chinese-dragon/) is licensed CC0-1.0. The [provenance record](assets/dragon/provenance.json) retains the publisher's AI-assisted origin. The repository includes the source GLB, [license](assets/dragon/LICENSE.txt), import procedure and derived `serpent.glb`. A model load failure blocks launch with an error. The title embeds a renamed four-character subset of Noto Serif CJK SC Bold 2.003 ([SIL OFL 1.1](assets/type/OFL.txt)). Other models, symbols and textures are generated in this project. Three.js is MIT-licensed. Both forms of the release include the notices.

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'node:http';
+import { checkEntrance,checkDepthOrder } from './entrance-browser.mjs';
 import { checkTouchPad } from './touch-pad-browser.mjs';
 import { RULES, brickPosition } from '../src/physics.js';
 const built=process.env.CRYSTAL_DIST==='1';
@@ -179,6 +180,7 @@ try{
   assert.equal(metrics.penumbra.center,0);
   assert.ok(metrics.penumbra.outer>0&&metrics.penumbra.reset);
   // Screen-space aiming after substantial orbit.
+  metrics.intro=await checkEntrance(page);
   const xy=await page.evaluate(()=>{const q=window.__crystalWell;q.game.time=68;q.refresh();const V=q.topCamera.position.constructor,p=new V(2,-3,10.55).project(q.topCamera),r=document.querySelector('#main-panel').getBoundingClientRect();return {x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};});
   await page.mouse.move(xy.x,xy.y);const aim=await page.evaluate(()=>window.__crystalWell.game.shield);
   assert.ok(Math.abs(aim.targetX-2)<.025&&Math.abs(aim.targetY+3)<.025);
@@ -195,8 +197,10 @@ try{
   await page.evaluate(()=>window.__crystalWell.freeze());
   // HUD interaction must not be mistaken for shield input or a launch.
   await page.locator('#sound').click();assert.equal(await page.evaluate(()=>window.__crystalWell.game.state),'ready');
+  assert.ok(await page.evaluate(()=>window.__crystalWell.hud.buttons.sound.userData.alt.visible));
   await page.locator('#sound').focus();await page.keyboard.press('Space');
   assert.equal(await page.evaluate(()=>window.__crystalWell.game.state),'ready','Space on a focused HUD button cannot shoot');
+  assert.ok(await page.evaluate(()=>window.__crystalWell.hud.buttons.sound.userData.symbol.visible));
   await page.locator('#sound').evaluate(el=>el.blur());
   await page.keyboard.press('Space');assert.equal(await page.evaluate(()=>window.__crystalWell.game.state),'playing');
   // Force a bind catch through the real physics path, then inspect its visual state.
@@ -325,6 +329,7 @@ try{
   assert.ok(mouth.rgb[0]-mouth.rgb[1]>85 && mouth.rgb[0]-mouth.rgb[2]>100, 'orange-red at the opening');
   assert.ok(seal.rgb[1]-seal.rgb[0]>100 && seal.rgb[1]-seal.rgb[2]>45, 'green at the first crystal bounce');
   assert.ok(dragon.rgb[2]-dragon.rgb[0]>95 && dragon.rgb[2]-dragon.rgb[1]>95, 'blue-violet at the dragon');
+  metrics.depthOrder=await checkDepthOrder(page);
   // Run a real first serve, including particle shaders and the event drain.
   await page.evaluate(()=>{
     const q=window.__crystalWell;q.reset();q.freeze();q.refresh();

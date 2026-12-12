@@ -13,10 +13,10 @@ function stud(root,geometry,mat,a,r,z,x,y,h){
 }
 
 /** Gold bezel, prongs, blue cabochons and an inner optical sleeve. */
-export function crown(scene,clock) {
+export function crown(scene,clock,tracking) {
   const frame=new THREE.Group();
   const solid=new THREE.Group();
-  const glass=opticalCrystal(scene.environment,clock);
+  const glass=opticalCrystal(scene.environment,clock,tracking);
   const gold=new THREE.MeshStandardMaterial({color:0xffc879,metalness:.68,roughness:.26,
     emissive:0x783909,emissiveIntensity:.35,envMapIntensity:1.08});
   const enamel=new THREE.MeshStandardMaterial({color:0x102445,metalness:.68,roughness:.16,envMapIntensity:.82});
@@ -50,7 +50,8 @@ export function crown(scene,clock) {
   frame.name='Prismatic crown / ten keyed segments';
   batchStatic(solid);
   solid.name='Gilt fittings';
-  scene.add(frame,solid);
+  const mount=new THREE.Group();mount.add(frame,solid);scene.add(mount);
+  frame.userData.mount=mount;
   const sleeve=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,side:THREE.BackSide,
     uniforms:{uTime:clock},
@@ -69,10 +70,10 @@ export function crown(scene,clock) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`});
-  const tube=put(scene,new THREE.CylinderGeometry(9.8,9.8,18,80,1,true),sleeve,[0,0,1.5]);
+  const tube=put(mount,new THREE.CylinderGeometry(9.8,9.8,18,80,1,true),sleeve,[0,0,1.5]);
   tube.rotation.x=Math.PI/2;
   tube.renderOrder=2;
-  scene.add(starCuts(clock));
+  mount.add(starCuts(clock));
   return frame;
 }
 

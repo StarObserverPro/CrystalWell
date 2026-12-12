@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { crystal, put, polygon } from './model-kit.js';
 import { emblem } from './icons-3d.js';
+import { control } from './hud-buttons.js';
 import { ShieldPad } from './shield-pad.js';
 
 const SEGMENTS = { '0':[0,1,2,3,4,5], '1':[1,2], '2':[0,1,6,4,3], '3':[0,1,6,2,3],
@@ -62,17 +63,9 @@ export class SculptedHUD {
     this.combo=new CrystalDigits(1,this.violet,8);this.combo.position.set(100,0,0);this.scoreGroup.add(this.combo);
     const x=emblem('cross',this.violet);x.scale.setScalar(9);x.position.set(-14,0,0);this.combo.add(x);
     this.buttons={};
-    for(const [id,kind] of [['pause','pause'],['sound','sound'],['restart','restart']]) {
-      const root=new THREE.Group();this.content.add(root);
-      const base=put(root,new THREE.CylinderGeometry(20,20,5,32),this.plate);base.rotation.x=Math.PI/2;
-      put(root,new THREE.TorusGeometry(20.5,.68,4,36),this.bezel,[0,0,2]);
-      const symbol=emblem(kind,this.icon);symbol.scale.setScalar(18);symbol.position.z=7;root.add(symbol);
-      root.rotation.x=0;root.userData.symbol=symbol;
-      if(id==='pause') {const alt=emblem('play',this.gold);alt.scale.setScalar(18);alt.position.z=7;root.add(alt);root.userData.alt=alt;}
-      this.buttons[id]=root;
-      const el=elements[id];
-      el.addEventListener('pointerenter',()=>{root.userData.hover=true;});el.addEventListener('pointerleave',()=>{root.userData.hover=false;});
-      el.addEventListener('focus',()=>{root.userData.hover=true;});el.addEventListener('blur',()=>{root.userData.hover=false;});
+    for(const id of ['pause','sound','restart']){
+      this.buttons[id]=control(id,elements[id],this.icon);
+      this.content.add(this.buttons[id]);
     }
     this.progress=new THREE.Group();this.content.add(this.progress);
     const seal=emblem('seal',this.ice);seal.scale.setScalar(19);this.progress.add(seal);
@@ -121,7 +114,7 @@ export class SculptedHUD {
     this.scoreGroup.position.set(133*s,height-32*s,0);this.scoreGroup.scale.setScalar(s);
     let i=0;
     for(const id of ['pause','sound','restart']) {
-      const x=width-(154-i*58)*s,y=height-(mobile?31:36)*s,root=this.buttons[id];root.position.set(x,y,0);root.scale.setScalar(s);
+      const x=width-(158-i*59)*s,y=height-(mobile?33:37)*s,root=this.buttons[id];root.position.set(x,y,0);root.scale.setScalar(s);
       const e=this.elements[id];Object.assign(e.style,{left:`${x-28*s}px`,top:`${height-y-28*s}px`,width:`${56*s}px`,height:`${56*s}px`});i++;
     }
     this.progress.position.set(43*s,43*s,0);this.progress.scale.setScalar(.78*s);
@@ -157,9 +150,11 @@ export class SculptedHUD {
     this.litGems.count=Math.ceil(20*(g.total-g.remaining)/g.total);
     this.dimGems.count=20-this.litGems.count;
     for(const [kind,icon] of Object.entries(this.effectIcons)) {icon.visible=g.effects[kind]>0;icon.rotation.y=Math.sin(time*1.8)*.18;}
-    for(const [id,root] of Object.entries(this.buttons)) root.scale.setScalar(s*(root.userData.hover?1.10:1));
-    this.buttons.pause.userData.symbol.visible=!paused;this.buttons.pause.userData.alt.visible=paused;
-    this.buttons.sound.userData.symbol.traverse(o=>{if(o.isMesh)o.material=sound?this.icon:this.dim;});
+    const dt=Math.max(0,Math.min(.12,time-(this.lastControlTime??time)));
+    this.lastControlTime=time;
+    this.buttons.pause.userData.paint(s,dt,paused);
+    this.buttons.sound.userData.paint(s,dt,!sound);
+    this.buttons.restart.userData.paint(s,dt,false);
     if(metrics && metrics!==this.lastMetrics) {
       this.fps.set(Math.round(metrics.fps));this.sideFps.set(Math.round(metrics.sideFps));this.ms.set(Math.round(metrics.ms));
       this.fpsMaterial.color.set(metrics.fps<30?0xffa48d:metrics.fps<45?0xffdb91:0x9cdfe7);

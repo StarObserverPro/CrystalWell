@@ -13,33 +13,7 @@ import { ballDepthScale,mainBallDepthScale,depthHeat } from './visual-math.js';
 import { crystal,put } from './model-kit.js';
 import { emblem } from './icons-3d.js';
 
-const white = new THREE.Color(0xffffff);
-
-function flightBallMaterial() {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
-    uniforms: { uColor: { value: new THREE.Color() } },
-    vertexShader: `
-      varying vec3 vSurfaceNormal;
-      void main() {
-        vSurfaceNormal = normalMatrix * normal;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-      }`,
-    fragmentShader: `
-      uniform vec3 uColor;
-      varying vec3 vSurfaceNormal;
-      void main() {
-        vec3 normal = normalize(vSurfaceNormal);
-        float light = .48 + .62 * max(0., dot(normal, normalize(vec3(-.46, .54, .71))));
-        float gloss = pow(max(0., dot(normal, normalize(vec3(-.28, .36, .89)))), 36.);
-        vec3 spec=vec3(1.,.97,.91)*gloss*.83;
-        float rim=pow(1.-abs(normal.z),3.);
-        vec3 color=uColor*(light+.42*rim)+spec+vec3(.72,.91,1.)*rim*.33;
-        gl_FragColor = vec4(color,1.);
-        #include <colorspace_fragment>
-      }`,
-  });
-}
+import { ballMaterial, occultedArc, landingReticle, aimPoint } from './flight-optics.js';
 
 const COLORS={wide:0x71e6d6,slow:0x8aaeff,bind:0xca98ff,treasure:0xffd383};
 
@@ -52,9 +26,10 @@ export class CrystalWorld extends CrystalField {
     const tide=tideTexture();
     scene.environment=crystalEnvironment();
     scene.background=new THREE.Color(0x040a1b);
-    scene.add(nightSky(tide,this.clock));
+    this.portrait={value:0};
+    scene.add(nightSky(tide,this.clock,this.portrait));
     this.sea=new MagicSea(scene,tide);
-    this.rim=crown(scene,this.clock);
+    this.rim=crown(scene,this.clock,this.tracking);
     const sky=new THREE.HemisphereLight(0xa2c8ff,0x211945,.31);
     sky.position.set(0,0,1);
     const key=new THREE.DirectionalLight(0xbcecff,1.18);
@@ -62,19 +37,19 @@ export class CrystalWorld extends CrystalField {
     const rim=new THREE.DirectionalLight(0x6d70ff,1.45);
     rim.position.set(5,8,2);
     scene.add(sky,key,rim);
-    this.shield=makeAegis(this.clock);
+    this.shield=makeAegis(this.clock,this.tracking);
     scene.add(this.shield);
     this.makeBall();
-    this.dragon=makeDragon(this.coverage,tide,this.clock);
+    this.dragon=makeDragon(this.coverage,tide,this.clock,this.portrait);
     scene.add(this.dragon);
     this.bubbles=Array.from({length:QUALITY.maxBubbles},()=>this.createBubble());
     this.holdMaterial=new THREE.MeshBasicMaterial({color:0x87fff2,transparent:true,opacity:.98,toneMapped:false,
-      depthTest:false,depthWrite:false,side:THREE.FrontSide});
+      depthTest:true,depthWrite:false,side:THREE.FrontSide});
     this.heldCue=new THREE.Group();this.heldCue.name='Above-shield held-ball beacon';this.shield.add(this.heldCue);
-    this.heldCue.position.z=.27;this.heldCue.renderOrder=100;
-    this.heldCore=put(this.heldCue,this.ball.geometry,flightBallMaterial());
+    this.heldCue.position.z=.46;this.heldCue.renderOrder=100;
+    this.heldCore=put(this.heldCue,this.ball.geometry,ballMaterial());
     this.heldCore.renderOrder=90;
-    // Solid cradle pieces ABOVE the shield, visible through any rim or shield face.
+    // Solid cradle pieces ABOVE the shield, depth-tested against the metal and the sphere.
     for(let i=0;i<3;i++){
       const a=i*Math.PI*2/3;
       const piece=put(this.heldCue,new THREE.OctahedronGeometry(1,0),this.holdMaterial,
@@ -96,47 +71,27 @@ export class CrystalWorld extends CrystalField {
     }root.userData={shell,icons};return root;
   }
   makeBall() {
-    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(RULES.ballRadius, 2),
-      new THREE.MeshBasicMaterial({ color: 0xf8f2d4 }));
-    mesh.name = 'Magic ball'; this.scene.add(mesh); this.ball = mesh;
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowMap,
-      color: 0xa7e7ff, blending: THREE.AdditiveBlending,
-      transparent: true, opacity: .85, depthWrite: false }));
-    halo.scale.set(2.1, 2.1, 1);
-    this.scene.add(halo); this.ballHalo = halo;
-    const topGhost = new THREE.Group();
-    topGhost.layers.set(1); // orthographic main camera only
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowMap,
-      color: 0xc4efff, opacity: .75, transparent: true,
-      depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
-    glow.scale.set(2.65, 2.65, 1);
-    const core=new THREE.Mesh(this.ball.geometry,flightBallMaterial());
-    topGhost.add(glow, core);
-    topGhost.traverse(part=>part.layers.set(1));
-    this.scene.add(topGhost); this.ghost=topGhost;
-    const sideGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowMap,
-      color: 0xd4f4ff, opacity: .67, transparent: true,
-      depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
-    sideGlow.layers.set(2); // independent true-3D silhouette for side view, not projection
-    sideGlow.scale.set(1.75, 1.75, 1);
-    sideGlow.renderOrder = 50;
-    this.scene.add(sideGlow); this.sideGhost = sideGlow;
-    const predictor=put(this.scene,new THREE.OctahedronGeometry(.42),new THREE.MeshBasicMaterial({
-      color:0xffd791,transparent:true,opacity:.4,depthWrite:false,depthTest:false}));
-    predictor.layers.set(1);
-    this.predictor=predictor;
-    core.name = 'Main-view flight ball';
-    this.ghost.renderOrder = 60;
-    core.renderOrder = 60;
-    glow.scale.set(1.74, 1.74, 1);
-    glow.material.toneMapped = false;
-    glow.renderOrder = 59;
-    // Each view draws a single solid ball. The main view reads through the seal.
-    this.ball.layers.set(2);
-    this.ballHalo.layers.set(2);
-    this.ballHalo.scale.set(1.7, 1.7, 1);
-    this.predictor.renderOrder = 58;
-
+    const geometry=new THREE.IcosahedronGeometry(RULES.ballRadius,2);
+    const mainCore=new THREE.Mesh(geometry,ballMaterial());
+    const sideCore=new THREE.Mesh(geometry,ballMaterial());
+    const halo=()=>new THREE.Sprite(new THREE.SpriteMaterial({
+      map:this.glowMap,transparent:true,blending:THREE.AdditiveBlending,
+      depthTest:true,depthWrite:false,toneMapped:false
+    }));
+    this.ball=sideCore;this.ball.name='Side / flight';
+    this.ballHalo=halo();this.ballHalo.renderOrder=1;
+    const topGlow=halo();topGlow.renderOrder=1;topGlow.scale.set(1.63,1.63,1);
+    this.ghost=new THREE.Group();this.ghost.name='Main / flight';
+    this.ghost.add(topGlow,mainCore);
+    this.ghost.traverse(part=>part.layers.set(1));
+    this.ball.layers.set(2);this.ballHalo.layers.set(2);
+    // The hidden silhouette draws only broken arcs, never another full sphere.
+    const trace=occultedArc(geometry,mainCore.material);
+    trace.layers.set(1);mainCore.add(trace);
+    const sideTrace=occultedArc(geometry,sideCore.material);
+    sideTrace.layers.set(2);sideCore.add(sideTrace);
+    this.predictor=landingReticle();
+    this.scene.add(this.ball,this.ballHalo,this.ghost,this.predictor);
   }
 
   update(dt,t,rise=0){
@@ -146,43 +101,32 @@ export class CrystalWorld extends CrystalField {
     this.shield.position.set(g.shield.x,g.shield.y,RULES.shieldZ);
     this.ball.position.set(g.ball.x, g.ball.y, g.ball.z);
     this.ballHalo.position.copy(this.ball.position);
-    this.sideGhost.position.copy(this.ball.position);
-    this.sideGhost.material.opacity = .50 + .14 * Math.sin(t * 8);
-    this.ballHalo.material.opacity = .63 + .13 * Math.sin(t * 11);
-    const ball = g.ball;
-    const approaching = g.state === 'playing' && ball.vz > 1 && ball.z > 4.4;
-    this.predictor.visible = approaching;
-    if (approaching) {
-      const future = Math.max(0, (RULES.shieldZ - ball.z) / ball.vz);
-      const x = ball.x + ball.vx * future, y = ball.y + ball.vy * future;
-      const r = Math.hypot(x, y);
-      const ratio = r > RULES.wellRadius ? RULES.wellRadius / r : 1;
-      this.predictor.position.set(x * ratio, y * ratio, RULES.shieldZ + 1.2);
-      this.predictor.material.opacity = .24 + .34 * Math.min(1, ball.z / RULES.shieldZ);
-      this.predictor.scale.setScalar(.7 + Math.sin(t * 7) * .06);
-    }
+    const ball=g.ball;
+    const aim=g.state==='playing'?aimPoint(ball,g.shield,this.predictor.position):0;
+    this.predictor.visible=aim>0;
+    this.predictor.material.uniforms.uAlpha.value=aim*.8;
+    this.predictor.scale.setScalar(1+.05*Math.sin(t*6));
     this.dragon.userData.update(t,rise);
     const color=this.heatColor; color.setRGB(...depthHeat(this.game.ball.z),THREE.SRGBColorSpace);
-    this.ball.material.color.copy(color).lerp(white,.37);
-    this.ballHalo.material.color.copy(color);this.sideGhost.material.color.copy(color);
+    this.ball.material.uniforms.uColor.value.copy(color);
+    this.ballHalo.material.color.copy(color);this.ballHalo.material.opacity=.44;
     this.ghost.position.copy(this.ball.position);
     const [glow, core] = this.ghost.children;
     glow.material.color.copy(color);
     glow.material.opacity = .34;
     core.material.uniforms.uColor.value.copy(color);
-    this.predictor.position.z=RULES.shieldZ+.04;
-    this.predictor.material.color.copy(color);
+    this.predictor.material.uniforms.uTint.value.copy(color);
     const u=this.crystals.material.uniforms;
     u.uTime.value=t;
     u.uBall.value.copy(this.ball.position);
     const held=g.held,hidden=['respawning','lost','won'].includes(g.state);
     // Flight silhouettes stay at the physical location; held state gets ONE above-shield beacon.
-    this.ball.visible=!hidden&&!held;this.ballHalo.visible=!hidden&&!held;this.ghost.visible=!hidden&&!held;this.sideGhost.visible=!hidden&&!held;
+    this.ball.visible=!hidden&&!held;this.ballHalo.visible=!hidden&&!held;this.ghost.visible=!hidden&&!held;
     this.heldCue.visible=held;this.launchGlyph.visible=held;this.predictor.visible=!held&&!hidden&&this.predictor.visible;
     const scale=ballDepthScale(g.ball.z);
     this.ball.scale.setScalar(scale);this.ballHalo.scale.set(1.7*scale,1.7*scale,1);
     this.ghost.scale.setScalar(mainBallDepthScale(g.ball.z));
-    this.sideGhost.scale.set(1.75*scale,1.75*scale,1);
+
     this.sea.update(t,rise);
     this.heldCore.scale.setScalar(1+Math.sin(t*3)*.08);
     this.holdMaterial.color.set(g.readyReason==='capture'?0xd2a0ff:0x87fff2);
@@ -200,9 +144,25 @@ export class CrystalWorld extends CrystalField {
       for(const [kind,icon] of Object.entries(root.userData.icons))icon.visible=kind===orb.kind;
     });
   }
+  showSeal(seal,crown,shield){
+    this.crystals.material.uniforms.uSeal.value=seal;
+    this.crystals.visible=this.sideCrystals.visible=seal>0;
+    const mount=this.rim.userData.mount;
+    mount.visible=crown>0;
+    mount.scale.setScalar(1+2.35*(1-crown)**2);
+    // Scale around the lip, not the world origin.
+    mount.position.z=10.55*(1-mount.scale.z);
+    this.shield.visible=shield>0;
+    this.shield.scale.multiplyScalar(shield);
+  }
   prepareView(camera,side,now){
     super.prepareView(camera,side,now);
     this.sea.view(camera);
+    const actor=side?this.ball:this.ghost;
+    const radius=actor.visible?RULES.ballRadius*actor.scale.x:0;
+    this.tracking.uFlight.value.copy(actor.position).setW(radius);
+    this.tracking.uGuard.value.copy(this.shield.position).setW(
+      this.shield.visible?RULES.shieldRadius*this.shield.scale.x:0);
     // These are 3D solid silhouettes, billboarded per actual rendering camera, not flat SVGs.
     const q=camera.quaternion;
     if(this.launchGlyph.visible&&!side){

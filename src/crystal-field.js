@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RULES, brickPosition } from './physics.js';
+import { trackingUniforms } from './flight-optics.js';
 import { makeCrystalMaterial } from './crystal-material.js';
 
 function rng(seed) {
@@ -12,6 +13,7 @@ export class CrystalField {
     this.game=game;
     this.coverage=new THREE.DataTexture(new Uint8Array(RULES.cells**2),RULES.cells,RULES.cells,THREE.RedFormat);
     this.coverage.magFilter=this.coverage.minFilter=THREE.LinearFilter;
+    this.tracking=trackingUniforms();
     this.makeCrystalField();
   }
   makeCrystalField() {
@@ -34,7 +36,7 @@ export class CrystalField {
     }
     this.byId=new Map(this.records.map(r=>[r.id,r]));
     const size=2*RULES.brickHalf;
-    const geometry=new THREE.BoxGeometry(size,size,size),material=makeCrystalMaterial();
+    const geometry=new THREE.BoxGeometry(size,size,size),material=makeCrystalMaterial(this.tracking);
     this.crystals=new THREE.InstancedMesh(geometry,material,this.records.length);
     this.sideCrystals=new THREE.InstancedMesh(geometry.clone(),material,this.records.length);
     for(const [i,body] of [this.crystals,this.sideCrystals].entries()) {

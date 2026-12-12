@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { viewClearance } from './flight-optics.js';
 import { QUALITY } from './quality.js';
 
 /** One small HDR strip rig, also used for the dragon and shield PMREM. */
@@ -33,17 +34,18 @@ export function crystalEnvironment() {
 
 /** A reflected softbox, a refracted lookup from a virtual pavilion facet,
  * and a narrow spectral fire line. No screen capture, scene texture or full-frame blur. */
-export function opticalCrystal(environment,clock) {
+export function opticalCrystal(environment,clock,tracking) {
   return new THREE.ShaderMaterial({transparent:true,depthWrite:false,
-    uniforms:{uSky:{value:environment},uTime:clock},
+    uniforms:{...tracking,uSky:{value:environment},uTime:clock},
     vertexShader:`
       varying vec3 p,n;
       varying vec2 cut;
       void main(){
-        p=position;n=normal;cut=uv;
+        p=(modelMatrix*vec4(position,1.)).xyz;n=normal;cut=uv;
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
+      ${viewClearance}
       uniform sampler2D uSky;uniform float uTime;
       varying vec3 p,n;
       varying vec2 cut;
@@ -84,6 +86,8 @@ export function opticalCrystal(environment,clock) {
         // Near rim lightens into transparent glass over the player's landing area.
         float nearArc=smoothstep(.24,.92,dot(radial,normalize(vec3(cameraPosition.xy,0.))));
         float alpha=.90-.34*nearArc+.08*facet;
+        float window=max(.9*clearance(p,uFlight,.75,1.62),.70*clearance(p,uGuard,.85,1.38));
+        alpha=mix(alpha,.19,window);
         gl_FragColor=vec4(col,alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

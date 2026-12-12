@@ -6,6 +6,7 @@ import { SculptedHUD } from './hud-3d.js';
 import { CrystalWorld } from './world.js';
 import { composition, MAIN_FOCUS_Z, sideViewDistance } from './composition.js';
 import { viewBasis, depthHeat, FrameMeter } from './visual-math.js';
+import { Opening } from './opening.js';
 import { MagicMotes } from './vfx.js';
 
 const app = document.getElementById('app');
@@ -51,6 +52,7 @@ hud.scene.environment=scene.environment;
 let assetsReady=false;
 world.dragon.userData.readyPromise.then(()=>{
   assetsReady=true;
+  if (renderSuspended || skipRequested) opening.finish();
   previousTime=performance.now();
   world.update(0,game.time);updateHud();
   lastSideFrame=-1e5;
@@ -62,10 +64,10 @@ const topCamera = new THREE.OrthographicCamera(-13, 13, 12, -12, .1, 260);
 topCamera.position.set(0, 0, 32);
 topCamera.up.set(0, 1, 0);
 topCamera.lookAt(0, 0, 0);
-topCamera.layers.enable(1); // ball silhouette and landing projection: top camera only
+topCamera.layers.enable(1); // main ball and landing cue
 const sideCamera = new THREE.PerspectiveCamera(42, 1, .1, 180);
 sideCamera.up.set(0, 0, 1);
-sideCamera.layers.enable(2); // true-position x-ray glint on side, never the top-projected marker
+sideCamera.layers.enable(2); // smaller perspective ball at the same physical position
 
 const sideTarget = new THREE.WebGLRenderTarget(320, 480, {
   depthBuffer: true, stencilBuffer: false,
@@ -105,6 +107,15 @@ let pointerGesture = null;
 let mainBounds, padBounds, cameraBasis;
 const keys = new Set();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const opening=new Opening(world,app,reducedMotion);
+// Keep the portrait cheap. On drivers with background compilation, start one
+// group of later shaders per interval, after the first visible portrait.
+const warmup=renderer.extensions.has('KHR_parallel_shader_compile') ? [
+  [.08,world.crystals,topCamera,scene], [.14,world.sea.mesh,topCamera,scene],
+  [.21,world.rim.userData.mount,topCamera,scene], [.28,world.shield,topCamera,scene],
+  [.35,hud.scene,hud.camera,hud.scene]
+] : [];
+let skipRequested=false;
 let soundEnabled = true;
 let audioContext = null;
 
@@ -145,6 +156,7 @@ function updateHud(now = performance.now()) {
 
 function resize() {
   const bounds = app.getBoundingClientRect();
+  if(opening.active)opening.last=null;
   if (bounds.width !== width || bounds.height !== height) cancelGesture();
   width = Math.max(1, Math.floor(bounds.width));
   height = Math.max(1, Math.floor(bounds.height));
@@ -221,7 +233,7 @@ function updateCameras() {
   sideCamera.updateMatrixWorld(true);
 }
 function canAim() {
-  return assetsReady && playingLandscape && !paused && game.state !== 'lost' && game.state !== 'won';
+  return assetsReady && !opening.active && playingLandscape && !paused && game.state !== 'lost' && game.state !== 'won';
 }
 
 function reprojectPointer() {
@@ -258,6 +270,18 @@ function ownsGesture(event) {
   return pointerGesture?.id === event.pointerId && pointerGesture.surface === event.currentTarget;
 }
 
+function endOpening(){
+  if(!opening.active)return;
+  if(!assetsReady){skipRequested=true;return;}
+  opening.finish();warmup.length=0;cancelGesture();keys.clear();accumulator=0;lastSideFrame=-1e5;
+  frameMeter.reset();previousTime=performance.now();
+  updateCameras();updateHud();
+}
+app.addEventListener('pointerdown',event=>{
+  if(!opening.active||!playingLandscape||event.button!==0)return;
+  // Consume the whole gesture: a skipped title must never also launch a ball.
+  event.stopPropagation();event.preventDefault();endOpening();
+},true);
 for (const surface of [mainPanel, padElement]) {
   surface.addEventListener('pointerdown', event => {
     if (!canAim() || pointerGesture || event.button !== 0) return;
@@ -289,6 +313,12 @@ mainPanel.addEventListener('pointerleave', () => {
   if (!pointerGesture && aimSurface === mainPanel) aimSurface = null;
 });
 window.addEventListener('keydown', event => {
+  if(opening.active){
+    if(playingLandscape && ['Escape','Enter',' '].includes(event.key)){
+      event.preventDefault();if(!event.repeat)endOpening();
+    }
+    return;
+  }
   // A focused accessible control owns Space/Enter; never turn its activation into a shot.
   if(event.key.toLowerCase()==='f' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey){
     hud.fpsGroup.visible=!hud.fpsGroup.visible;
@@ -309,22 +339,26 @@ window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => setPaused(true));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) setPaused(true);
+  opening.last=null;
   previousTime = performance.now(); frameMeter.reset();
 });
 
 function reset() {
+  endOpening();
   game.restart(); world.resetField(); vfx.clear();world.sea.reset();
   lastMoteTime=lastWinBurst=0;
-  elements.pause.setAttribute('aria-label','暂停游戏');
+  elements.pause.setAttribute('aria-label','暂停游戏');elements.pause.title='暂停游戏 (Esc)';
   cancelGesture(); accumulator = 0; lastSideFrame = -1e5; keys.clear();
   frameMeter.reset(); updateCameras(); paused = false; simulationFrozen = false;
   world.update(0, game.time); updateHud();
 }
 function setPaused(value) {
+  if(opening.active || !assetsReady)return;
   if (game.state === 'lost' || game.state === 'won') return;
   paused = value; lastSideFrame=-1e5; keys.clear(); cancelGesture(); accumulator = 0;
   previousTime = performance.now(); frameMeter.reset(); updateHud();
   elements.pause.setAttribute('aria-label', paused ? '继续游戏' : '暂停游戏');
+  elements.pause.title=paused?'继续游戏 (Esc)':'暂停游戏 (Esc)';
 }
 function togglePause() { setPaused(!paused); }
 elements.restart.addEventListener('click', () => { initAudio(); reset(); });
@@ -335,6 +369,7 @@ elements.pause.addEventListener('click', () => togglePause());
 elements.sound.addEventListener('click', () => {
   soundEnabled = !soundEnabled;
   elements.sound.setAttribute('aria-label', soundEnabled ? '关闭声音' : '开启声音');
+  elements.sound.title=soundEnabled?'关闭声音':'开启声音';
   if (soundEnabled) initAudio();
   updateHud();
 });
@@ -397,6 +432,18 @@ function renderSide(now) {
   return true;
 }
 
+function drawOpening(unit,now) {
+  const split=opening.stage(unit,topCamera,{w:width,h:height,left:mainWidth});
+  renderer.info.reset();renderer.setRenderTarget(null);renderer.setScissorTest(false);
+  renderer.setViewport(0,0,width,height);renderer.clear(true,true,true);
+  world.prepareView(opening.camera,false,now);
+  renderer.render(scene,opening.camera);
+  if(split>0){
+    renderSide(now);
+    renderer.setViewport(width-Math.round(split*sideWidth),0,sideWidth,height);
+    renderer.clearDepth();renderer.render(screenScene,screenCamera);
+  }
+}
 function render(now) {
   renderer.info.reset(); renderer.setRenderTarget(null); renderer.setScissorTest(false);
   renderer.setViewport(0,0,width,height); renderer.setClearColor(0x091324,1); renderer.clear(true,true,true);
@@ -425,6 +472,18 @@ function frame(now) {
   const dt = Math.min(.045, Math.max(0, (now - previousTime) / 1000));
   previousTime = now;
   if (!playingLandscape) { frameMeter.reset(); render(now); return; }
+  if(opening.active){
+    const progress=opening.advance(now);
+    if(progress<1){
+      drawOpening(progress,now);
+      if(warmup.length && progress>=warmup[0][0] && progress<.58){
+        const [,node,camera,target]=warmup.shift();
+        renderer.compileAsync(node,camera,target);
+      }
+      return;
+    }
+    endOpening();render(now);return;
+  }
   if(game.state!=='won')updateCameras();
   if (!paused && !simulationFrozen) {
     reprojectPointer();
@@ -465,6 +524,12 @@ requestAnimationFrame(frame);
 
 if (new URLSearchParams(location.search).has('qa')) {
   window.__crystalWell = { game, world, renderer, topCamera, sideCamera, frameMeter, hud, sideTarget, quality: QUALITY, reset,
+    opening,
+    introAt(unit) {
+      opening.active=true;opening.elapsed=unit*opening.duration;opening.last=null;
+      app.classList.add('opening');updateCameras();lastSideFrame=-1e5;
+      drawOpening(unit,performance.now());renderer.getContext().finish();
+    },
     isolation(mode=0){
       world.crystals.material.uniforms.uIsolation.value=mode;
       lastSideFrame=-1e5;

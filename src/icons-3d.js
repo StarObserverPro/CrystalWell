@@ -11,9 +11,15 @@ export function emblem(kind, material) {
   if(kind==='restart')shape(restartOutline());
   else if(kind==='play')shape([[-.34,-.48],[.49,0],[-.34,.48]]);
   else if(kind==='pause'){rect(-.24,0,.22,.91);rect(.24,0,.22,.91);}
-  else if(kind==='sound'){
+  else if(kind==='sound'||kind==='muted'){
     shape([[-.51,-.17],[-.29,-.17],[.04,-.43],[.04,.43],[-.29,.17],[-.51,.17]]);
-    shape(arcOutline(.43,.13,-.83,.83),-.02,0);
+    if(kind==='sound'){
+      shape(arcOutline(.30,.103,-.85,.85),-.015,0);
+      shape(arcOutline(.54,.109,-.83,.83),-.015,0);
+    }else{
+      const a=rect(.345,0,.106,.50),b=rect(.345,0,.106,.50);
+      a.rotation.z=Math.PI/4;b.rotation.z=-Math.PI/4;
+    }
   } else if(kind==='wide'){
     shape([[-.70,0],[-.35,-.28],[-.35,-.10],[-.10,-.10],[-.10,.10],[-.35,.10],[-.35,.28]]);
     shape([[.70,0],[.35,.28],[.35,.10],[.10,.10],[.10,-.10],[.35,-.10],[.35,-.28]]);

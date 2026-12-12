@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { viewClearance } from './flight-optics.js';
 import { RULES } from './physics.js';
 
 /**
@@ -6,11 +7,11 @@ import { RULES } from './physics.js';
  * and reflected back edges are shading features. Physics still owns the box.
  * The contract is one surface draw per view, including after a fracture.
  */
-export function makeCrystalMaterial() {
+export function makeCrystalMaterial(tracking) {
   return new THREE.ShaderMaterial({
     transparent:true, depthWrite:false, side:THREE.FrontSide,
-    uniforms:{
-      uTime:{value:0},uBall:{value:new THREE.Vector3()},uSide:{value:0},
+    uniforms:{...tracking,
+      uSeal:{value:1},uTime:{value:0},uBall:{value:new THREE.Vector3()},uSide:{value:0},
       uStrike:{value:new THREE.Vector4(0,0,0,-50)},uIsolation:{value:0}
     },
     vertexShader:`
@@ -39,10 +40,11 @@ export function makeCrystalMaterial() {
         gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
       }`,
     fragmentShader:`
+      ${viewClearance}
       varying vec3 vWorld, vTint;
       varying vec2 vFace, vShift;
       varying float vSeed, vLevel, vTop, vShade;
-      uniform float uTime,uSide,uIsolation;
+      uniform float uTime,uSide,uIsolation,uSeal;
       uniform vec4 uStrike;
       uniform vec3 uBall;
       float cut(vec2 p){return max(max(p.x,p.y),.533*(p.x+p.y)+.05);}
@@ -89,7 +91,7 @@ export function makeCrystalMaterial() {
         col+=reflection*(.055+.11*sweep)*(.2+tint);
         col+=mix(tint,vec3(.73,1.,1.),.42)*(.16*stepEdge+.55*line)*(.12+.75*abs(key)+.33*sweep);
         col+=vec3(1.14,1.38,1.6)*glint*(line+.21*stepCut);
-        float contact=1.-smoothstep(.2,2.4,distance(vWorld,uBall));
+        float contact=step(.01,uFlight.w)*(1.-smoothstep(.2,2.4,distance(vWorld,uBall)));
         float age=uTime-uStrike.w;
         float echo=1.-smoothstep(.0,.78,abs(length(vWorld-uStrike.xyz)-age*6.5));
         echo*=1.-smoothstep(.0,.76,age);
@@ -98,10 +100,17 @@ export function makeCrystalMaterial() {
         float outer=smoothstep(3.,9.2,length(vWorld.xy));
         float alpha=.40+.21*outer+.08*inside+.24*stepCut+.16*line;
         alpha=mix(alpha,.69+.18*stepCut,uSide);
+        // Front glass retains a thin blue veil. Its back layers fail the ball depth test.
+        float window=clearance(vWorld,uFlight,.86,1.86);
+        float penumbra=1.-smoothstep(.35,1.85,length((vWorld.xy-uGuard.xy)/max(.01,uGuard.w)));
+        col*=1.-.18*penumbra*vLevel*step(.1,uGuard.w);
         alpha*=1.-.47*contact;
+        alpha=mix(alpha,.046,window);
+        echo*=1.-window;
         if(uIsolation==1.){col=vec3(.05+.52*vLevel,.12+.35*max(0.,vTop),.38);alpha=.95;}
         if(uIsolation==2.){col=tint*.55;alpha=.56;}
-        gl_FragColor=vec4(col,outline*min(1.,alpha+echo*.20));
+        float settle=smoothstep(0.,.47,uSeal-.40*vLevel-.10*vSeed);
+        gl_FragColor=vec4(col,outline*min(1.,alpha+echo*.20)*settle);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

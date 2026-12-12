@@ -41,9 +41,9 @@ export function tideTexture() {
 
 /** A far atmospheric layer under both views. Perspective rays use camera heading,
  * orthographic ones are bound to the water plane. */
-export function nightSky(texture,clock){
+export function nightSky(texture,clock,portrait){
   const m=new THREE.ShaderMaterial({depthWrite:false,depthTest:false,
-    uniforms:{uTide:{value:texture},uTime:clock},vertexShader:`
+    uniforms:{uPortrait:portrait,uTide:{value:texture},uTime:clock},vertexShader:`
       varying float projectionShift;varying vec2 vUv, coord;varying vec3 vRay;
       void main(){
         vUv=uv;projectionShift=-.5*projectionMatrix[2][1];
@@ -53,7 +53,7 @@ export function nightSky(texture,clock){
       }`,
     fragmentShader:`
       uniform sampler2D uTide;
-      uniform float uTime;
+      uniform float uTime,uPortrait;uniform mat4 projectionMatrix;
       varying float projectionShift;varying vec2 vUv, coord; varying vec3 vRay;
       void main(){
         vec3 D=normalize(vRay);
@@ -75,6 +75,21 @@ export function nightSky(texture,clock){
         float mist=exp(-abs(D.z+.17)*8.);
         col+=vec3(.018,.115,.17)*mist*(.2+cloud);
         col*=1.-smoothstep(.27,.88,length(vUv-.5))*.86;
+        if(isOrthographic && uPortrait>0.){
+          // Engraved aureole, measured in screen heights so it stays circular on a phone.
+          float aspect=projectionMatrix[1][1]/projectionMatrix[0][0];
+          vec2 q=(vUv-vec2(.718,.51))*vec2(aspect,1.);
+          q*=max(1.,1.56/aspect);
+          float r=length(q),a=atan(q.y,q.x);
+          float d=abs(r-.414),f=max(.0007,fwidth(r));
+          float hair=1.-smoothstep(0.,f*1.5,min(d,abs(d-.023)));
+          float rays=(1.-smoothstep(0.,.014,d))*pow(.5+.5*cos(144.*a),8.);
+          float star=pow(.5+.5*cos(12.*a+3.14159),215.)*exp(-d*34.);
+          vec3 pool=vec3(.022,.235,.29)*exp(-r*r*4.);
+          pool+=vec3(.055,.34,.52)*exp(-d*18.);
+          pool+=vec3(.98,.67,.30)*(.69*hair+.61*rays+1.4*star);
+          col=col*(1.-.46*uPortrait)+pool*uPortrait;
+        }
         if(!isOrthographic){
           col*=.30;
           // A distant eclipsed moon and faint orbital line, kept above the play volume.

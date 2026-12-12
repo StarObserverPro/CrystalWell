@@ -1,8 +1,10 @@
-# Crystal Well gameplay contract (v0.7)
+# Crystal Well gameplay contract (v0.7.1)
 
-The [v0.7 rendering notes](PRISM.md) cover the current release. The v0.6 face placement, 30° nose-down ear-axis rotation and the exact contact samples remain in use. Rendering uses a lighter, separately baked mesh. The ten-part crystal rim and broad ocean remain visual scenery. The collision disk still ends at the well wall.
+See the [opening and occlusion notes](AWAKENING.md) and the [v0.7 rendering baseline](PRISM.md). The v0.6 face placement, 30° nose-down ear-axis rotation and the exact contact samples remain in use. Rendering uses a lighter, separately baked mesh. The ten-part crystal rim and broad ocean remain visual scenery. The collision disk still ends at the well wall.
 
 ## Player-facing experience
+
+On first launch in landscape, a separate orthographic camera frames the existing dragon beside the title 水晶之井. The simulation clock stays still. A press or tap skips the shot and leaves the ball held. Reduced motion uses a short, still view. A restart bypasses this sequence.
 
 Almost no explanatory text. All visible buttons, numbers, life crystals, progress clusters, effect symbols and portrait prompt are three-dimensional models. Transparent DOM controls exist for accessibility and input only. No fine outlines, wireframes or SVG HUD.
 
@@ -20,9 +22,9 @@ Local fracture, periodic resonance and a small final collapse remove crystals. V
 
 Pointer movement / touch drag moves the shield; click-release, touch-release or Space launches a held ball. Esc toggles pause without key-repeat toggles; P is compatible, R restarts, arrows/WASD move. Losing focus pauses.
 
-Ordinary shield contact is an immediate rebound with shield compression and downward particles. A miss destroys the ball and leaves the shield empty for about 0.85 seconds before a cyan-petal replacement appears. Bind magic alone causes a catch, shown by a purple ball beacon above the shield, charge gems and a pulsing launch symbol. Cyan is a fresh serve; the physical ball is hidden while held so there is only one ball indicator. Both views render the beacon through occluders. Both held states wait for explicit input; neither silently auto-launches.
+Ordinary shield contact is an immediate rebound with shield compression and downward particles. A miss destroys the ball and leaves the shield empty for about 0.85 seconds before a cyan-petal replacement appears. Bind magic alone causes a catch, shown by a purple ball beacon above the shield, charge gems and a pulsing launch symbol. Cyan is a fresh serve; the physical ball is hidden while held so there is only one ball indicator. The raised beacon, cradle and other shield fittings respect solid occluders in both views. Both held states wait for explicit input; neither silently auto-launches.
 
-In the main view, a shaded sphere shows the ball at its actual flight position through the crystal. It grows and shifts from blue-violet at the dragon through green at the top of the seal to orange-red at the opening. Size and color follow the height below the shield throughout the camera orbit. The sphere uses the fixed gameplay collision radius with a separate visual scale.
+In the main view, a shaded sphere shows the ball at its actual flight position through the crystal. It grows and shifts from blue-violet at the dragon through green at the top of the seal to orange-red at the opening. Size and color follow the height below the shield throughout the camera orbit. The sphere uses the fixed gameplay collision radius with a separate visual scale. Metal and the dragon can occlude the ball. Interrupted arcs indicate hidden contour pixels. Thin glass remains visible over the ball. The landing brackets disappear when the shield is aligned or a wall bounce intervenes.
 
 ## Score and pickups
 
@@ -36,6 +38,6 @@ The main canvas respects device density up to 1.6 on desktop and 1.65 on touch, 
 
 Each camera filters and sorts exposed bricks independently. Breaking a brick invalidates both lists and the 20 by 20 coverage texture, which drives the soft shadow on the dragon. The single-pass facet shader approximates internal reflections. A shared periodic texture supplies ocean slopes, cloud detail and moving light. The 3D HUD and both cameras use the same renderer.
 
-During play, camera projection and depth cues belong to the gameplay contract. Only after victory may the cameras leave their orbit to show the whole dragon and its face. Reset must restore framing, shadow coverage and input. The visible dragon is a simplification. Collisions use the original face samples, independently verified against the source sculpt.
+During play, camera projection and depth cues belong to the gameplay contract. Once play begins, only victory allows the cameras to leave their orbit to show the whole dragon and its face. Reset must restore framing, shadow coverage and input. The visible dragon is a simplification. Collisions use the original face samples, independently verified against the source sculpt.
 
 Earlier [v0.6](V06-MATTE-SEA-PERFORMANCE.md), [v0.3](V03-GAMEPLAY-AND-ART.md) and [v0.2](VISUAL-REVISION.md) notes are historical.
