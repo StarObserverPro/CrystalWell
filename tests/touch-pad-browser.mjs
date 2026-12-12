@@ -34,6 +34,17 @@ export async function checkTouchPad(browser, url, threeUrl, serveThree, errors) 
     // Recover the two screen coordinates from the actual left camera projection.
     const samples=[];
     async function checkPosition(x,y) {
+      // Browser input coalescing can deliver touchMove one compositor frame after
+      // the CDP command resolves. Wait for the aimed target before moving physics.
+      await page.waitForFunction(([x,y])=>{
+        const q=window.__crystalWell,g=q.game,cam=q.topCamera;
+        const v=cam.position.clone(),z=q.world.shield.position.z;
+        const c=v.set(0,0,z).project(cam).clone();
+        const p=v.set(g.shield.targetX,g.shield.targetY,z).project(cam).sub(c);
+        const sx=p.x*(cam.right-cam.left)/(2*g.shieldTravelRadius);
+        const sy=p.y*(cam.top-cam.bottom)/(2*g.shieldTravelRadius*Math.abs(cam.getWorldDirection(c).z));
+        return Math.abs(sx-x)<.018 && Math.abs(sy-y)<.018;
+      },[x,y],{timeout:3500});
       const sample=await page.evaluate(() => {
         const q=window.__crystalWell, g=q.game, cam=q.topCamera;
         for(let i=0;i<120;i++)g.moveShield(1/120);

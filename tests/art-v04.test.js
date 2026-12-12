@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { restartOutline } from '../src/symbol-shapes.js';
 import { composition } from '../src/composition.js';
 import { installDragonSurface,dragonBrow } from '../src/dragon-shape.js';
+import { DragonResponse } from '../src/dragon-response.js';
 import { AdventureGame } from '../src/gameplay.js';
 import { RULES, brickPosition } from '../src/physics.js';
 import { fitDragonPoint,headWeight,isFaceCore } from '../src/dragon-anatomy.js';
@@ -42,7 +43,30 @@ test('the imported brow has room under the lowered seal and the stage can be cle
     const x=file.readFloatLE(k),y=file.readFloatLE(k+4),z=file.readFloatLE(k+8),p=fitDragonPoint(x,y,z);
     if(isFaceCore(x,y,z)&&Math.abs(p[0])<8.65&&Math.abs(p[1])<8.1){pos.push(...p);weights.push(headWeight(x,y,z));}
   }
-  installDragonSurface(pos,weights);
+  // Compare serialized runtime contacts with independent extraction from the source sculpt.
+  const dragon=fs.readFileSync('assets/dragon/serpent.glb');
+  const size=dragon.readUInt32LE(12),doc=JSON.parse(dragon.toString('utf8',20,20+size));
+  const read=i=>{
+    const a=doc.accessors[i],v=doc.bufferViews[a.bufferView];
+    const offset=28+size+(v.byteOffset||0)+(a.byteOffset||0);
+    return dragon.subarray(offset,offset+v.byteLength);
+  };
+  const stride=Math.ceil(weights.length/3500),contacts=[];
+  for(let i=0;i<weights.length;i+=stride) contacts.push(...pos.slice(3*i,3*i+3),weights[i]);
+  const actual=read(doc.extras.contactAccessor);
+  assert.ok(actual.equals(Buffer.from(new Float32Array(contacts).buffer)), 'all 4 Float32 values per contact match');
+  assert.ok(dragon.length < file.length / 10);
+  assert.equal(doc.extras.sourceHash,crypto.createHash('sha256').update(file).digest('hex'));
+  const primitive=doc.meshes[0].primitives[0],verts=doc.accessors[primitive.attributes.POSITION].count;
+  assert.ok(doc.accessors[primitive.indices].count/3 <= 32000);
+  const indices=read(primitive.indices);
+  for(let i=0;i<indices.length;i+=2) assert.ok(indices.readUInt16LE(i)<verts);
+  const points=[],ws=[];
+  for(let i=0;i<actual.length;i+=16){
+    points.push(actual.readFloatLE(i),actual.readFloatLE(i+4),actual.readFloatLE(i+8));
+    ws.push(actual.readFloatLE(i+12));
+  }
+  installDragonSurface(points,ws);
   const g=new AdventureGame();
   const lowestBricks=[];
   for(let iy=0;iy<RULES.cells;iy++)for(let ix=0;ix<RULES.cells;ix++){
@@ -51,12 +75,22 @@ test('the imported brow has room under the lowered seal and the stage can be cle
   const reach=RULES.brickHalf+RULES.ballRadius;
   const offsets=[-1,-2/3,-1/3,0,1/3,2/3,1].map(offset=>offset*reach);
   let clearance=Infinity;
-  for(let time=0;time<=24;time+=.37){
+  function sample(time,response) {
     for(const {x,y,z} of lowestBricks)for(const dx of offsets)for(const dy of offsets){
-      const brow=dragonBrow(x+dx,y+dy,time);
+      const brow=dragonBrow(x+dx,y+dy,time,response);
       clearance=Math.min(clearance,z-RULES.brickHalf-brow.z);
     }
   }
+  for(let time=0;time<=24;time+=.37)sample(time);
+  // Maximum lateral flinches, a central hit, and the smaller counterturn.
+  for(const x of [-6,0,6])for(const age of [.12,.47,.65]){
+    for(let time=0;time<=24;time+=process.env.CW_DRAGON_SWEEP ? .37 : 3.33){
+      const response=new DragonResponse();
+      response.strike(time-age,x,0,-6,RULES.ballSpeed,RULES.ballSpeed);
+      sample(time,response);
+    }
+  }
+  if(process.env.CW_DRAGON_SWEEP)console.log('Minimum sampled brow clearance',clearance);
   assert.ok(clearance>=2*RULES.ballRadius && clearance<1,
     `smallest sampled passage above the sculpt is ${clearance} world units`);
   for(let i=0;i<120*1200&&g.state!=='won'&&g.state!=='lost';i++){

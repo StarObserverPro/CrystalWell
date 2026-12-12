@@ -1,3 +1,4 @@
+import { DragonResponse } from './dragon-response.js';
 import { dragonBrow } from './dragon-shape.js';
 
 /** Crystal Well: deterministic, renderer-independent 3D arcade simulation. */
@@ -65,6 +66,7 @@ export class CrystalWellGame {
     this.remaining = level.total;
     this.lives = RULES.lives;
     this.time = 0;
+    this.dragonResponse = new DragonResponse();
     this.hits = 0;
     this.combo = 0;
     this.lastHitTime = 0;
@@ -165,10 +167,12 @@ export class CrystalWellGame {
 
     // Dragon = cheap moving height field, NOT a detailed mesh collider.
     if (b.vz < 0 && b.z - b.radius < 2.3) {
-    const brow = dragonBrow(b.x, b.y, this.time);
+    const brow = dragonBrow(b.x, b.y, this.time, this.dragonResponse);
     if (brow.collidable !== false && b.z - b.radius <= brow.z) {
       b.z = brow.z + b.radius + 0.002;
       if (brow.inside) {
+        const speed=-(b.vx*brow.nx+b.vy*brow.ny+b.vz*brow.nz);
+        this.dragonResponse.strike(this.time,b.x,b.y,brow.z,speed,RULES.ballSpeed);
         this.reflect(brow.nx, brow.ny, brow.nz);
         b.vx += Math.cos(this.time * .85) * .28;
         this.events.push({ type: 'dragon', x: b.x, y: b.y, z: b.z });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AdventureGame, SCORE } from '../src/gameplay.js';
 import { RULES, brickPosition, brickIndex } from '../src/physics.js';
-import { QUALITY, sideTargetSize } from '../src/quality.js';
+import { QUALITY, sideTargetSize, pixelRatio } from '../src/quality.js';
 import { dragonBrow, DRAGON } from '../src/dragon-shape.js';
 const advance=(g,seconds)=>{for(let i=0;i<seconds*120;i++)g.step(1/120);};
 function riseToShield(g,x=0) {
@@ -72,11 +72,17 @@ test('large dragon brow is finite and spans most of the well',()=>{
   assert.equal(dragonBrow(6,0,0).inside,true);assert.equal(dragonBrow(9.5,0,0).inside,false);
   for(let t=0;t<10;t++)for(let x=-8;x<9;x++)assert.ok(Number.isFinite(dragonBrow(x,1,t).z));
 });
-test('high profile doubles particle and target pixel allowances, not side refresh',()=>{
-  assert.equal(QUALITY.particles,520*2);assert.equal(QUALITY.reflectionWidth*QUALITY.reflectionHeight,512*256*2);
+test('render targets have explicit pixel ceilings while preserving side cadence',()=>{
+  assert.equal(QUALITY.particles,448);
+  assert.equal(QUALITY.reflectionWidth*QUALITY.reflectionHeight,256*128);
   assert.equal(QUALITY.sideDesktopHz,18);assert.equal(QUALITY.sideTouchHz,14);
-  const [w,h]=sideTargetSize(374,900),base=Math.min(.85,540/374,760/900);
-  assert.ok(Math.abs((w*h)/(374*base*900*base)-2)<.01);
+  assert.equal(pixelRatio(1,false,1440,900),1);
+  for(const [width,height,touch] of [[3840,2160,false],[844,390,true],[2732,2048,true]]){
+    const ratio=pixelRatio(3,touch,width,height);
+    assert.ok(Math.floor(width*ratio)*Math.floor(height*ratio)<=(touch?1500000:2800000));
+    const [w,h]=sideTargetSize(width*.35,height);
+    assert.ok(w<=530&&h<=860&&Math.abs(w/h-width*.35/height)<.003);
+  }
 });
 test('score, bubbles and manual serves do not prevent complete clearance',()=>{
   const g=new AdventureGame();

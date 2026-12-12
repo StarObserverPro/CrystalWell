@@ -54,5 +54,6 @@ export function ballDepthScale(z, shieldZ = RULES.shieldZ, floorZ = BARRIER.z) {
 /** Stronger size cues in the orthographic view, including the first bounce off the seal. */
 export function mainBallDepthScale(z) {
   const height = heightFraction(z, RULES.shieldZ, BARRIER.z);
-  return .73 + 1.47 * height ** 2.35;
+  // Include the subpixel fringe in the visible size range on a 390px-tall board.
+  return .69 + 1.59 * height ** 2.35;
 }
