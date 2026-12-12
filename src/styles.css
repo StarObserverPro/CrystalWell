@@ -10,8 +10,8 @@ body { user-select:none; -webkit-user-select:none; touch-action:none; }
   --thumb-inset: max(14px, calc(env(safe-area-inset-right, 0px) + 8px));
   position:absolute;
   right:var(--thumb-inset);
-  bottom:max(54px, calc(env(safe-area-inset-bottom, 0px) + 38px));
-  width:min(72%, 44vh, 232px, calc(100% - var(--thumb-inset) - 6px));
+  bottom:max(16px, calc(env(safe-area-inset-bottom, 0px) + 9px));
+  width:min(67%, 40vh, 216px, calc(100% - var(--thumb-inset) - 6px));
   aspect-ratio:1;
   border-radius:50%;
   touch-action:none;
@@ -25,3 +25,34 @@ body { user-select:none; -webkit-user-select:none; touch-action:none; }
 #error-panel:not([hidden]) { position:absolute; inset:35% 12%; display:grid; place-items:center; padding:24px; background:#192737; border-radius:20px; z-index:10; }
 
 @media (orientation:portrait) { .portrait-gate{display:block;} #main-panel{pointer-events:none;} }
+
+/* The two views share a thin gilt mullion. No extra drawing surface. */
+#side-panel::before {
+  content:"";
+  position:absolute;
+  top:0; left:0; bottom:0;
+  width:1px;
+  background:linear-gradient(#604b32, #efd196 29%, #65563e 49%, #fde4ae 76%, #372943);
+  box-shadow:0 0 0 3px #020916aa,0 0 14px 7px #02061599;
+}
+#side-panel::after {
+  content:"";
+  position:absolute; left:-4px; top:50%; width:7px; height:7px;
+  transform:rotate(45deg);
+  background:#8cfff9;
+  border:1px solid #f6d992;
+  box-shadow:0 0 0 3px #0a1325,0 0 0 4px #c49e63,0 0 9px 3px #64faff75;
+}
+@media (orientation:portrait) { #side-panel {display:none;} }
+#app:not(.ready) .stage { opacity:0; }
+#app:not(.ready):has(#error-panel[hidden])::before {
+  content:"水晶之井";
+  position:absolute; inset:0;
+  display:grid; place-items:center; letter-spacing:.45em; padding-left:.45em;
+  color:#fae8ba; font:500 clamp(1.35rem,4.6vw,3rem) ui-serif,serif;
+  text-shadow:0 2px 22px #2cbadb;
+  background:radial-gradient(ellipse at center,#143956,#080d25 44%,#03091a);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .stage { transition:opacity .42s ease-out; }
+}

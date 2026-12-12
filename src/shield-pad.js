@@ -6,18 +6,27 @@ export class ShieldPad extends THREE.Group {
     super();
     this.visible = false;
     const glass = new THREE.MeshBasicMaterial({
-      color: 0x102c40, transparent: true, opacity: .18, depthWrite: false,
+      color: 0x041122, transparent: true, opacity: .23, depthWrite: false,
     });
     this.add(new THREE.Mesh(new THREE.CircleGeometry(.98, 72), glass));
 
     this.trim = new THREE.MeshStandardMaterial({
-      color: 0xa3e6ec, emissive: 0x204951, roughness: .32, metalness: .28,
+      color: 0xffdda2, emissive: 0x452c19, roughness: .32, metalness: .28,
       transparent: true, opacity: .48, depthWrite: false,
     });
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(.976, .019, 6, 72), this.trim);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(.976, .013, 4, 72), this.trim);
     rim.renderOrder = 1;
     this.add(rim);
 
+    const ticks=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),this.trim,32);
+    const marker=new THREE.Object3D();
+    for(let i=0;i<32;i++){
+      const a=i*Math.PI/16;
+      marker.position.set(.93*Math.cos(a),.93*Math.sin(a),.012);
+      marker.scale.set(i%4===0?.04:.022,i%4===0?.022:.014,.01);
+      marker.rotation.z=a;marker.updateMatrix();ticks.setMatrixAt(i,marker.matrix);
+    }
+    ticks.renderOrder=1;this.add(ticks);
     const marks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1), this.trim, 5);
     const stamp = new THREE.Object3D();
     for (let i = 0; i < 4; i++) {

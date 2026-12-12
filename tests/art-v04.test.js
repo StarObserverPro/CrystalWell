@@ -42,7 +42,30 @@ test('the imported brow has room under the lowered seal and the stage can be cle
     const x=file.readFloatLE(k),y=file.readFloatLE(k+4),z=file.readFloatLE(k+8),p=fitDragonPoint(x,y,z);
     if(isFaceCore(x,y,z)&&Math.abs(p[0])<8.65&&Math.abs(p[1])<8.1){pos.push(...p);weights.push(headWeight(x,y,z));}
   }
-  installDragonSurface(pos,weights);
+  // Compare serialized runtime contacts with independent extraction from the source sculpt.
+  const dragon=fs.readFileSync('assets/dragon/serpent.glb');
+  const size=dragon.readUInt32LE(12),doc=JSON.parse(dragon.toString('utf8',20,20+size));
+  const read=i=>{
+    const a=doc.accessors[i],v=doc.bufferViews[a.bufferView];
+    const offset=28+size+(v.byteOffset||0)+(a.byteOffset||0);
+    return dragon.subarray(offset,offset+v.byteLength);
+  };
+  const stride=Math.ceil(weights.length/3500),contacts=[];
+  for(let i=0;i<weights.length;i+=stride) contacts.push(...pos.slice(3*i,3*i+3),weights[i]);
+  const actual=read(doc.extras.contactAccessor);
+  assert.ok(actual.equals(Buffer.from(new Float32Array(contacts).buffer)), 'all 4 Float32 values per contact match');
+  assert.ok(dragon.length < file.length / 10);
+  assert.equal(doc.extras.sourceHash,crypto.createHash('sha256').update(file).digest('hex'));
+  const primitive=doc.meshes[0].primitives[0],verts=doc.accessors[primitive.attributes.POSITION].count;
+  assert.ok(doc.accessors[primitive.indices].count/3 <= 32000);
+  const indices=read(primitive.indices);
+  for(let i=0;i<indices.length;i+=2) assert.ok(indices.readUInt16LE(i)<verts);
+  const points=[],ws=[];
+  for(let i=0;i<actual.length;i+=16){
+    points.push(actual.readFloatLE(i),actual.readFloatLE(i+4),actual.readFloatLE(i+8));
+    ws.push(actual.readFloatLE(i+12));
+  }
+  installDragonSurface(points,ws);
   const g=new AdventureGame();
   const lowestBricks=[];
   for(let iy=0;iy<RULES.cells;iy++)for(let ix=0;ix<RULES.cells;ix++){

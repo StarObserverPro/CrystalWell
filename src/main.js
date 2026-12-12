@@ -3,7 +3,7 @@ import { RULES, clamp } from './physics.js';
 import { AdventureGame } from './gameplay.js';
 import { QUALITY, pixelRatio, sideTargetSize } from './quality.js';
 import { SculptedHUD } from './hud-3d.js';
-import { RefinedCrystalWorld as CrystalWorld } from './refined-world.js';
+import { CrystalWorld } from './world.js';
 import { composition, MAIN_FOCUS_Z, sideViewDistance } from './composition.js';
 import { viewBasis, depthHeat, FrameMeter } from './visual-math.js';
 import { MagicMotes } from './vfx.js';
@@ -30,11 +30,11 @@ try {
   errorPanel.textContent = '此设备无法开启 WebGL 3D';
   throw error;
 }
-renderer.setPixelRatio(pixelRatio(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches));
+
 renderer.setSize(Math.max(1, app.clientWidth), Math.max(1, app.clientHeight), false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.28;
+renderer.toneMappingExposure = 1.02;
 renderer.info.autoReset = false;
 renderer.autoClear = false;
 renderer.domElement.className = 'stage';
@@ -49,10 +49,16 @@ const vfx = new MagicMotes(scene);
 const hud = new SculptedHUD(renderer, game, elements);
 hud.scene.environment=scene.environment;
 let assetsReady=false;
-world.dragon.userData.readyPromise.then(()=>{ assetsReady=true; }).catch(error=>{
+world.dragon.userData.readyPromise.then(()=>{
+  assetsReady=true;
+  previousTime=performance.now();
+  world.update(0,game.time);updateHud();
+  lastSideFrame=-1e5;
+  app.classList.add('ready');
+}).catch(error=>{
   paused=true;errorPanel.hidden=false;errorPanel.textContent='龙模型加载失败，请刷新重试';console.error(error);
 });
-const topCamera = new THREE.OrthographicCamera(-13, 13, 12, -12, .1, 150);
+const topCamera = new THREE.OrthographicCamera(-13, 13, 12, -12, .1, 260);
 topCamera.position.set(0, 0, 32);
 topCamera.up.set(0, 1, 0);
 topCamera.lookAt(0, 0, 0);
@@ -72,7 +78,7 @@ const screenCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
 screenCamera.position.z = 2;
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2),
   new THREE.MeshBasicMaterial({ map: sideTarget.texture, depthTest: false, depthWrite: false,
-    toneMapped: false, color:0xc4d0e2 }));
+    toneMapped: false, color:0xffffff }));
 screenScene.add(quad);
 
 let paused = false;
@@ -144,11 +150,13 @@ function resize() {
   height = Math.max(1, Math.floor(bounds.height));
   const layout=composition(width,height);
   mainWidth=layout.mainWidth;sideWidth=layout.sideWidth;
+  app.style.setProperty('--split',mainWidth+'px');
   mainPanel.style.width=`${mainWidth}px`;sidePanel.style.left=`${mainWidth}px`;
   mainBounds = mainPanel.getBoundingClientRect();
   padBounds = padElement.getBoundingClientRect();
   hud.shieldPad.layout(padBounds, bounds);
-  renderer.setSize(width, height, false);
+  const dpr=pixelRatio(window.devicePixelRatio||1,coarsePointer.matches,width,height);
+  renderer.setDrawingBufferSize(width,height,dpr);
   playingLandscape = window.innerWidth > window.innerHeight;
   const aspect = mainWidth / height;
   const halfHeight = layout.halfHeight;
@@ -162,7 +170,9 @@ function resize() {
   const [tw, th] = sideTargetSize(sideWidth, sideHeight);
   sideTarget.setSize(tw, th);
   sideCamera.aspect = tw / th;
-  sideCamera.updateProjectionMatrix();
+  // On a short screen the top HUD needs a clear strip above the far lip.
+  const drop=height<560?Math.max(0,52-height*.055):0;
+  sideCamera.setViewOffset(tw,th,0,-drop*th/height,tw,th);
   sideDistance = sideViewDistance(sideAspect,sideCamera.fov);
   updateCameras();
   frameMeter.reset();
@@ -172,14 +182,43 @@ function resize() {
   lastSideFrame = -1e5;
 }
 
+const releaseView=new THREE.Quaternion().setFromRotationMatrix(
+  new THREE.Matrix4().lookAt(new THREE.Vector3(.94,-.28,.27),new THREE.Vector3(),new THREE.Vector3(0,0,1)));
+const faceFrame=new THREE.Quaternion();
+const headAngle=new THREE.Euler();
+const portraitTilt=new THREE.Quaternion().setFromEuler(new THREE.Euler(.36,-.16,0));
+const releaseProgress=()=>game.state==='won'?clamp((game.time-game.wonAt)/6,0,1):0;
+
 function updateCameras() {
-  const basis = viewBasis(game.time, reducedMotion);
+  const won=game.state==='won';
+  const basis = viewBasis(won?game.wonAt:game.time, reducedMotion);
   cameraBasis = basis;
   topCamera.position.fromArray(basis.main).multiplyScalar(36).add(cameraTarget);
   topCamera.up.fromArray(basis.up);
   topCamera.lookAt(cameraTarget); topCamera.updateMatrixWorld(true);
+  const progress=releaseProgress();
+  const pull=THREE.MathUtils.smoothstep(progress,0,.92);
+  const rise=THREE.MathUtils.smoothstep(progress,0,1);
+  // The full asset spans ~69 units vertically. Follow the face with the
+  // secondary camera and leave space for the tail in the main frame.
+  if(won){
+    topCamera.quaternion.slerp(releaseView,pull);
+    topCamera.position.set(0,0,36+73*pull).applyQuaternion(topCamera.quaternion);
+    topCamera.position.z+=MAIN_FOCUS_Z+rise*33;
+    topCamera.updateMatrixWorld(true);
+  }
+  const zoom=1/(1+2.52*pull);
+  if(topCamera.zoom!==zoom){topCamera.zoom=zoom;topCamera.updateProjectionMatrix();}
   sideCamera.position.fromArray(basis.side).multiplyScalar(sideDistance).add(sideFocus);
-  sideCamera.lookAt(sideFocus); sideCamera.updateMatrixWorld(true);
+  sideCamera.lookAt(sideFocus);
+  if(won){
+    const lock=THREE.MathUtils.smoothstep(progress,.03,.63);
+    faceFrame.setFromEuler(headAngle.set(.40*rise,0,Math.PI*.70*rise)).multiply(portraitTilt);
+    sideCamera.quaternion.slerp(faceFrame,lock);
+    sideCamera.position.set(0,0,sideDistance*(1+lock*.04)).applyQuaternion(sideCamera.quaternion);
+    sideCamera.position.z+=.3+rise*74-lock*9;
+  }
+  sideCamera.updateMatrixWorld(true);
 }
 function canAim() {
   return assetsReady && playingLandscape && !paused && game.state !== 'lost' && game.state !== 'won';
@@ -251,6 +290,9 @@ mainPanel.addEventListener('pointerleave', () => {
 });
 window.addEventListener('keydown', event => {
   // A focused accessible control owns Space/Enter; never turn its activation into a shot.
+  if(event.key.toLowerCase()==='f' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey){
+    hud.fpsGroup.visible=!hud.fpsGroup.visible;
+  }
   if (event.target.closest?.('button') && (event.key === ' ' || event.key === 'Enter')) return;
   if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','Escape'].includes(event.key)) event.preventDefault();
   if (event.key === 'Escape' || event.key.toLowerCase() === 'p') {
@@ -272,13 +314,15 @@ document.addEventListener('visibilitychange', () => {
 
 function reset() {
   game.restart(); world.resetField(); vfx.clear();world.sea.reset();
+  lastMoteTime=lastWinBurst=0;
+  elements.pause.setAttribute('aria-label','暂停游戏');
   cancelGesture(); accumulator = 0; lastSideFrame = -1e5; keys.clear();
   frameMeter.reset(); updateCameras(); paused = false; simulationFrozen = false;
   world.update(0, game.time); updateHud();
 }
 function setPaused(value) {
   if (game.state === 'lost' || game.state === 'won') return;
-  paused = value; keys.clear(); cancelGesture(); accumulator = 0;
+  paused = value; lastSideFrame=-1e5; keys.clear(); cancelGesture(); accumulator = 0;
   previousTime = performance.now(); frameMeter.reset(); updateHud();
   elements.pause.setAttribute('aria-label', paused ? '继续游戏' : '暂停游戏');
 }
@@ -313,6 +357,7 @@ function handleEvent(event) {
       chime('dragon', 8);
       break;
     case 'crystal':
+      world.crystals.material.uniforms.uStrike.value.set(event.x,event.y,event.z,game.time);
       vfx.emit(event.x, event.y, event.z, reducedMotion ? 5 : Math.min(46, 22 + event.removed.length), true,
         event.combo % 3 === 0 ? 'pink' : 'ice');
       chime('crystal', event.combo);
@@ -370,14 +415,18 @@ function render(now) {
   } else frameMeter.reset();
 }
 
+let lastIdleFrame=-Infinity;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (renderSuspended) { previousTime = now; return; }
+  if (renderSuspended || document.hidden || !assetsReady) { previousTime = now; return; }
+  const idle=paused || !playingLandscape || game.state==='lost' || releaseProgress()===1;
+  if(idle && now-lastIdleFrame<80 && (!playingLandscape||lastSideFrame>=0)){previousTime=now;return;}
+  lastIdleFrame=now;
   const dt = Math.min(.045, Math.max(0, (now - previousTime) / 1000));
   previousTime = now;
   if (!playingLandscape) { frameMeter.reset(); render(now); return; }
-  updateCameras();
-  if (assetsReady && !paused && !simulationFrozen) {
+  if(game.state!=='won')updateCameras();
+  if (!paused && !simulationFrozen) {
     reprojectPointer();
     if (keys.size) {
       const mx = (keys.has('arrowright') || keys.has('d') ? 1 : 0) - (keys.has('arrowleft') || keys.has('a') ? 1 : 0);
@@ -400,14 +449,15 @@ function frame(now) {
       vfx.emit(game.ball.x, game.ball.y, game.ball.z, 6, false, depthHeat(game.ball.z));
       lastMoteTime = now;
     }
-    const rise = game.state === 'won' ? clamp((game.time - game.wonAt) / 6, 0, 1) : 0;
-    if (rise > 0 && now - lastWinBurst > 170 && !reducedMotion) {
-      vfx.emit((Math.random() - .5) * 2.6, (Math.random() - .5) * 2.6,
+    const rise=releaseProgress();
+    if(game.state==='won')updateCameras();
+    if (rise > 0 && rise < 1 && now - lastWinBurst > 170 && !reducedMotion) {
+      vfx.emit((vfx.random() - .5) * 2.6, (vfx.random() - .5) * 2.6,
         rise * 16, 12, true, 'pink');
       lastWinBurst = now;
     }
     world.update(dt, game.time, rise);
-    vfx.update(dt, game.time);
+    vfx.update(dt,renderer.getPixelRatio());
   }
   render(now);
 }
@@ -415,11 +465,15 @@ requestAnimationFrame(frame);
 
 if (new URLSearchParams(location.search).has('qa')) {
   window.__crystalWell = { game, world, renderer, topCamera, sideCamera, frameMeter, hud, sideTarget, quality: QUALITY, reset,
+    isolation(mode=0){
+      world.crystals.material.uniforms.uIsolation.value=mode;
+      lastSideFrame=-1e5;
+    },
     get assetsReady(){return assetsReady;},
     get paused() { return paused; },
     suspendRendering: () => { renderSuspended = true; }, resumeRendering: () => { renderSuspended = false; },
     drawFrame: () => { render(performance.now()); renderer.getContext().finish(); },
     freeze: () => { simulationFrozen = true; }, unfreeze: () => { simulationFrozen = false; },
     pause: () => setPaused(true), resume: () => setPaused(false),
-    refresh: () => { updateCameras(); world.update(0, game.time); updateHud();  lastSideFrame = -1e5; } };
+    refresh: () => { updateCameras(); world.update(0, game.time,releaseProgress()); updateHud();  lastSideFrame = -1e5; } };
 }

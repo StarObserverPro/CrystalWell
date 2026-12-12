@@ -1,6 +1,6 @@
-# Crystal Well — gameplay contract (v0.6)
+# Crystal Well gameplay contract (v0.7)
 
-The [v0.6 revision](V06-MATTE-SEA-PERFORMANCE.md) supersedes older art and optical settings. The approved external dragon has matte skin/horns/mane and glossy eyes, with a further 30° nose-down ear-axis rotation shared by display and collisions. The wide visual sea has a central-only collision disk. The rim has ten joined elongated crystals. Screen-space and physical-transmission refraction are removed; visible reflections and tinted thickness are single-pass. Internal enclosed bricks are drawn only when exposed, without removing them from gameplay.
+The [v0.7 rendering notes](PRISM.md) cover the current release. The v0.6 face placement, 30° nose-down ear-axis rotation and the exact contact samples remain in use. Rendering uses a lighter, separately baked mesh. The ten-part crystal rim and broad ocean remain visual scenery. The collision disk still ends at the well wall.
 
 ## Player-facing experience
 
@@ -32,8 +32,10 @@ Pickups are rising iridescent magic bubbles with solid symbols inside. They must
 
 ## Rendering contract
 
-The v0.3 quality profile gives main and side targets approximately twice the v0.2 pixel allocation, doubles the particle pool to 1,040 and doubles reflection-map pixels. Side refresh remains deliberately low. This is a budget, not a guaranteed frame-time ratio. No silent automatic quality reduction.
+The main canvas respects device density up to 1.6 on desktop and 1.65 on touch, with area budgets of 2.8 and 1.5 million pixels. The cached side target fits within 530 by 860 pixels. There are 448 reusable particle slots. F toggles the frame meter. The meter samples actual presentation timestamps.
 
-Crystals use instanced geometry, exposed-face shading, separate sorted main/side instance buffers and hybrid optical effects. The imported dragon remains one mesh; the rim shares four lightweight materials. Magic bubbles and motes have fixed pools. HUD uses an orthographic model scene in the same renderer. FPS is measured from actual frame timestamps, not fixed physics time.
+Each camera filters and sorts exposed bricks independently. Breaking a brick invalidates both lists and the 20 by 20 coverage texture, which drives the soft shadow on the dragon. The single-pass facet shader approximates internal reflections. A shared periodic texture supplies ocean slopes, cloud detail and moving light. The 3D HUD and both cameras use the same renderer.
 
-Detailed numeric choices and verification notes: [v0.3 revision](V03-GAMEPLAY-AND-ART.md). The older [visual revision](VISUAL-REVISION.md) records v0.2 history; current rules take precedence.
+During play, camera projection and depth cues belong to the gameplay contract. Only after victory may the cameras leave their orbit to show the whole dragon and its face. Reset must restore framing, shadow coverage and input. The visible dragon is a simplification. Collisions use the original face samples, independently verified against the source sculpt.
+
+Earlier [v0.6](V06-MATTE-SEA-PERFORMANCE.md), [v0.3](V03-GAMEPLAY-AND-ART.md) and [v0.2](VISUAL-REVISION.md) notes are historical.

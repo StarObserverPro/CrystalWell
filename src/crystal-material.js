@@ -1,146 +1,109 @@
 import * as THREE from 'three';
-import { QUALITY } from './quality.js';
 import { RULES } from './physics.js';
 
-/** A small, generated reflection environment. No network assets or SVG textures. */
-export function makeReflectionEnvironment() {
-  const canvas = document.createElement('canvas');
-  canvas.width = QUALITY.reflectionWidth; canvas.height = QUALITY.reflectionHeight;
-  const ctx = canvas.getContext('2d');
-  ctx.scale(QUALITY.reflectionWidth / 512, QUALITY.reflectionHeight / 256);
-  const sky = ctx.createLinearGradient(0, 0, 0, 256);
-  sky.addColorStop(0, '#bddaff'); sky.addColorStop(.32, '#758dad');
-  sky.addColorStop(.49, '#dbf7ff'); sky.addColorStop(.54, '#354967');
-  sky.addColorStop(1, '#15283d'); ctx.fillStyle = sky; ctx.fillRect(0, 0, 512, 256);
-  for (const [x, color, w] of [[65, '#d9fbff', 19], [205, '#95fff3', 10], [335, '#e8ceff', 27], [455, '#fff0cd', 11]]) {
-    const g = ctx.createLinearGradient(x - w, 0, x + w, 0);
-    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, color); g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g; ctx.fillRect(x - w, 12, w * 2, 196);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.mapping = THREE.EquirectangularReflectionMapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-/** Hybrid optics: actual faceted geometry, analytic refracted light and caustics.
- * No expensive per-brick transmission pass; lamps also illuminate the PBR models.
+/**
+ * An emerald cut in face coordinates. The four pavilion slopes, beveled girdle
+ * and reflected back edges are shading features. Physics still owns the box.
+ * The contract is one surface draw per view, including after a fracture.
  */
-export function makeCrystalMaterial(lamps) {
+export function makeCrystalMaterial() {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.FrontSide,
-    uniforms: {
-      uTime: { value: 0 }, uEye: { value: new THREE.Vector3(0, -12, 38) },
-      uBall: { value: new THREE.Vector3() },
-      uLamps: { value: lamps.map(l => l.position) },
+    transparent:true, depthWrite:false, side:THREE.FrontSide,
+    uniforms:{
+      uTime:{value:0},uBall:{value:new THREE.Vector3()},uSide:{value:0},
+      uStrike:{value:new THREE.Vector4(0,0,0,-50)},uIsolation:{value:0}
     },
-    vertexShader: `
-      attribute vec3 aOpenPositive; attribute vec3 aOpenNegative;
-      varying float vSurface;
-      varying vec3 vWorld; varying vec3 vNormal; varying vec3 vLocal; varying vec3 vTint;
-      void main() {
-        vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
-        vWorld = world.xyz; vLocal = position; vTint = instanceColor;
-        // Highlight actual exposed faces, not every buried face in an eight-layer stack.
-        vSurface = clamp(dot(max(normal,vec3(0.)),aOpenPositive)
-                       + dot(max(-normal,vec3(0.)),aOpenNegative),0.,1.);
-        vNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
-        gl_Position=projectionMatrix*viewMatrix*world;
+    vertexShader:`
+      attribute vec3 aOpenPositive, aOpenNegative;
+      varying vec3 vWorld, vTint;
+      varying vec2 vFace, vShift;
+      varying float vSeed, vLevel, vTop, vShade;
+      void main(){
+        // All four vertices of a buried face take the same clipped position.
+        float open=dot(max(normal,vec3(0)),aOpenPositive)+dot(max(-normal,vec3(0)),aOpenNegative);
+        if(open<.5){gl_Position=vec4(2.,2.,2.,1.);return;}
+        vec3 center=instanceMatrix[3].xyz;
+        vWorld=center+position;
+        vTop=normal.z;
+        vFace=uv*2.-1.;
+        vLevel=clamp((center.z+${(-RULES.brickBottom).toFixed(2)})/${((RULES.levels-1)*RULES.brickStep).toFixed(2)},0.,1.);
+        vSeed=fract(dot(center,vec3(.37173,.64389,.4123)));
+        vTint=instanceColor;
+        vec3 V=isOrthographic?vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]):normalize(cameraPosition-center);
+        vec3 D=refract(-V,normal,.665);
+        vec3 tangent=vec3(normal.z+normal.y,0.,-normal.x);
+        if(abs(normal.y)>.1)tangent=vec3(1.,0.,0.);
+        vec3 up=cross(normal,tangent);
+        vShift=vec2(dot(D,tangent),dot(D,up));
+        vShade=.45+.55*abs(dot(normal,normalize(vec3(-.33,-.66,1.))));
+        gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
       }`,
-    fragmentShader: `
-      varying float vSurface;
-      uniform float uTime; uniform vec3 uEye; uniform vec3 uBall; uniform vec3 uLamps[4];
-      varying vec3 vWorld; varying vec3 vNormal; varying vec3 vLocal; varying vec3 vTint;
-      void main() {
-        if(vSurface<.02)discard; // buried interfaces need neither lighting nor blending
-        vec3 N = normalize(vNormal), V = normalize(uEye - vWorld);
-        vec3 q = abs(vLocal) / vec3(.49, .50, .45);
-        float edge = smoothstep(.78, .99, max(min(q.x,q.y), max(min(q.y,q.z),min(q.x,q.z))));
-        float fresnel = pow(1.0 - abs(dot(N,V)), 3.0);
-        vec3 refracted = refract(-V, N, .68);
-        float band = pow(.5+.5*sin(dot(refracted,vec3(7.,11.,5.))), 12.);
-        vec3 light = vec3(.31, .36, .44);
-        float sparkle = 0.;
-        for (int i=0; i<4; i++) {
-          vec3 d = uLamps[i] - vWorld;
-          float attenuation = 1.0 / (1.0 + dot(d,d) * .027);
-          vec3 L = normalize(d);
-          vec3 tint = i == 0 ? vec3(.55,.92,1.) : i == 1 ? vec3(.85,.65,1.) : i == 2 ? vec3(.55,1.,.85) : vec3(1.,.88,.64);
-          float diffuse = .32 + .68 * abs(dot(N,L));
-          float wave = sin(dot(vWorld,vec3(2.1,1.4,1.7)) + uTime*.75 + float(i)*1.7)
-                     * sin(dot(vWorld,vec3(-1.2,2.4,.8)) - uTime*.53);
-          float caustic = pow(1.0-abs(wave), 13.);
-          light += tint * attenuation * (diffuse*.55 + caustic*.52);
-          sparkle += pow(max(dot(reflect(-L,N),V),0.),64.) * attenuation;
-        }
-        vec3 color = vTint * light;
-        color += vec3(.35,.68,.86) * (fresnel*.42 + band*.20);
-        color += mix(vTint,vec3(.70,.90,1.),.5) * band*.12 + vec3(sparkle*.65);
-        // Approximate a solid's optical path; Beer-Lambert absorption distinguishes thick faces.
-        vec3 ray=refract(-V,N,1./1.46);
-        vec3 raySign=mix(vec3(-1.),vec3(1.),step(vec3(0.),ray));
-        vec3 safeRay=raySign*max(abs(ray),vec3(.001));
-        vec3 exitDistance=(raySign*vec3(.47)-vLocal)/safeRay;
-        float thickness=clamp(min(exitDistance.x,min(exitDistance.y,exitDistance.z)),.12,1.5);
-        vec3 transmittance=exp(-(vec3(1.)-clamp(vTint,vec3(.08),vec3(.92)))*thickness*.42);
-        color*=mix(vec3(1.),transmittance,.28);
-        float depth=1.-smoothstep(${RULES.brickBottom.toFixed(2)},${(RULES.brickBottom+(RULES.levels-1)*RULES.brickStep).toFixed(2)},vWorld.z);
-        color*=mix(vec3(1.),vec3(.59,.74,.86),depth);
-        // A slight bevel shadow separates bricks without drawing a wireframe over the scene.
-        color *= mix(1.,.70,smoothstep(.72,.87,max(q.x,q.y))*(1.-edge));
-        // Near faces retain stronger definition; distant layers stay translucent.
-        float alpha = mix(.025 + edge*.025, .58 + edge*.16 + fresnel*.08 - depth*.09, vSurface);
-        float clearBall = 1.0-smoothstep(.6,1.65,length(vWorld-uBall));
-        alpha *= 1.0 - clearBall*.65;
-        gl_FragColor = vec4(color, alpha);
+    fragmentShader:`
+      varying vec3 vWorld, vTint;
+      varying vec2 vFace, vShift;
+      varying float vSeed, vLevel, vTop, vShade;
+      uniform float uTime,uSide,uIsolation;
+      uniform vec4 uStrike;
+      uniform vec3 uBall;
+      float cut(vec2 p){return max(max(p.x,p.y),.533*(p.x+p.y)+.05);}
+      void main(){
+        vec2 uv=vFace, q=abs(uv);
+        float f=max(fwidth(uv.x),fwidth(uv.y));
+        float d=cut(q);
+        float aa=clamp(f*.7,.015,.21);
+        float outline=1.-smoothstep(.97-aa,1.+aa,d);
+        if(outline<.01)discard;
+        float stepCut=smoothstep(.67-aa,.7+aa,d);
+        float bevel=smoothstep(.88-aa,.93+aa,d);
+        vec2 facet=q.x>q.y?vec2(sign(uv.x),0.):vec2(0.,sign(uv.y));
+        if(.533*(q.x+q.y)+.05>max(q.x,q.y))facet=sign(uv)*.707;
+        vec2 back=uv+vShift*.86+(vSeed-.5)*.16;
+        vec2 inner=abs(back);
+        float exitFace=cut(inner);
+        // Internal image shifted by the viewing ray, with a dark return face
+        // beside a thin, spectrally split reflection of the back bevel.
+        float path=clamp(1.24-.62*exitFace,.27,1.24);
+        float inside=smoothstep(.70-aa,.80+aa,exitFace);
+        vec3 reflection=1.-smoothstep(vec3(.008),vec3(.055+aa),
+          abs(vec3(exitFace)-vec3(.85,.80,.75)));
+        float table=.76+.24*back.y;
+        float key=dot(facet,vec2(-.58,.815));
+        float internal=dot(facet,vShift);
+        float diffuse=mix(table,mix(.23+max(key,0.)*.94,1.-.62*key,bevel),stepCut);
+        float sector=(vWorld.x+vWorld.y*.47)*.49+uTime*.57;
+        float sweep=max(0.,cos(sector+vSeed*2.1+internal));
+        float glint=pow(sweep,28.)*pow(max(0.,key*.7+.38),4.);
+        float stepEdge=1.-smoothstep(.012,.03+aa,abs(d-.7));
+        float line=1.-smoothstep(.008,.027+aa,abs(d-.936));
+        float plane=step(inner.x,inner.y)*.09+step(back.x,back.y)*.065;
+        float level=mix(.35,1.,vLevel)*vShade;
+        vec3 tint=vTint*(.36+.64*level);
+        float shard=abs(back.y)>abs(back.x)*1.23?sign(back.y):sign(back.x)*.45;
+        float mirror=fract(vSeed*.53+shard*.29+vShift.x*.43-vShift.y*.22);
+        vec3 col=tint*(diffuse*(.40-.21*inside)+.08*path+plane)*(.44+1.11*mirror);
+        float ref=1.-smoothstep(.018,.16+aa,abs(uv.x+.56*uv.y+vShift.x-.51+vSeed*.51));
+        col+=vec3(.015,.12,.16)*ref*(.18+mirror*sweep);
+        float glimmer=pow(max(0.,sin(vSeed*23.+sector*.52)),16.);
+        col+=vec3(.06,.27,.34)*glimmer*smoothstep(.12,.85,mirror);
+        col+=mix(vec3(.33,.74,1.),vec3(.37,.14,.99),vSeed)*(.09+.88*glimmer)*max(key,0.)*stepCut;
+        col+=reflection*(.055+.11*sweep)*(.2+tint);
+        col+=mix(tint,vec3(.73,1.,1.),.42)*(.16*stepEdge+.55*line)*(.12+.75*abs(key)+.33*sweep);
+        col+=vec3(1.14,1.38,1.6)*glint*(line+.21*stepCut);
+        float contact=1.-smoothstep(.2,2.4,distance(vWorld,uBall));
+        float age=uTime-uStrike.w;
+        float echo=1.-smoothstep(.0,.78,abs(length(vWorld-uStrike.xyz)-age*6.5));
+        echo*=1.-smoothstep(.0,.76,age);
+        col+=vec3(1.,.58,.20)*(echo*1.5+contact*.37)*(.18+stepCut);
+        // Clarity through the central tables, brilliant colored edges at the perimeter.
+        float outer=smoothstep(3.,9.2,length(vWorld.xy));
+        float alpha=.40+.21*outer+.08*inside+.24*stepCut+.16*line;
+        alpha=mix(alpha,.69+.18*stepCut,uSide);
+        alpha*=1.-.47*contact;
+        if(uIsolation==1.){col=vec3(.05+.52*vLevel,.12+.35*max(0.,vTop),.38);alpha=.95;}
+        if(uIsolation==2.){col=tint*.55;alpha=.56;}
+        gl_FragColor=vec4(col,outline*min(1.,alpha+echo*.20));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-}
-
-/** Real bevelled annular masonry, with a small seam between adjacent segments. */
-export function arcBlock(inner, outer, angle, height, bevel = .045) {
-  const shape = new THREE.Shape();
-  const gap = .007;
-  shape.absarc(0, 0, outer, gap, angle-gap, false);
-  shape.lineTo(inner*Math.cos(angle-gap), inner*Math.sin(angle-gap));
-  shape.absarc(0, 0, inner, angle-gap, gap, true); shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, steps: 1,
-    bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 3 });
-  geometry.translate(0, 0, -height/2);
-  return geometry;
-}
-
-/** Camera-relative cutaway on the real wall; never fade the playable crystals. */
-export function wallMaterial() {
-  const material = new THREE.MeshStandardMaterial({ color: 0x4b7790, metalness: .32,
-    roughness: .28, emissive: 0x123046, emissiveIntensity: .33,
-    transparent: true, opacity: .62, depthWrite: false });
-  const eye = { value: new THREE.Vector3(0, -12, 38) };
-  const time = { value: 0 };
-  material.userData.eye = eye; material.userData.time = time;
-  material.onBeforeCompile = shader => {
-    shader.uniforms.cwEye = eye; shader.uniforms.cwTime = time;
-    shader.vertexShader = 'varying vec3 cwWorld;\n' + shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
-      #include <project_vertex>
-      vec4 cwP = vec4(transformed,1.0);
-      #ifdef USE_INSTANCING
-        cwP = instanceMatrix * cwP;
-      #endif
-      cwWorld = (modelMatrix * cwP).xyz;
-    `);
-    shader.fragmentShader = 'varying vec3 cwWorld; uniform vec3 cwEye; uniform float cwTime;\n' + shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
-      #include <color_fragment>
-      float cwFront = dot(normalize(cwWorld.xy), normalize(cwEye.xy));
-      float cwOpening = smoothstep(-.12,.45,cwFront);
-      diffuseColor.a *= mix(1.0,.075,cwOpening);
-      float cwFlow = pow(.5+.5*sin(cwWorld.z*2.5+atan(cwWorld.y,cwWorld.x)*9.-cwTime*.7),18.);
-      diffuseColor.rgb += vec3(.12,.40,.48)*cwFlow;
-    `);
-  };
-  material.customProgramCacheKey = () => 'crystal-well-wall-cutaway-v1';
-  return material;
 }

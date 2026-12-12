@@ -6,10 +6,9 @@ import path from 'node:path';
 import { createServer } from 'node:http';
 import { checkTouchPad } from './touch-pad-browser.mjs';
 import { RULES, brickPosition } from '../src/physics.js';
-const root=process.cwd();
-await fs.mkdir('artifacts/renderer-deps',{recursive:true});
-for(const file of ['three.module.js','three.core.js']) await fs.copyFile(path.join(root,'node_modules/three/build',file),path.join('artifacts/renderer-deps',file));
-await fs.copyFile(path.join(root,'node_modules/three/LICENSE'),'artifacts/renderer-deps/LICENSE');
+const built=process.env.CRYSTAL_DIST==='1';
+const root=built?path.resolve('dist'):process.cwd();
+await fs.mkdir('artifacts',{recursive:true});
 const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.svg':'image/svg+xml'};
 const server=createServer(async(req,res)=>{
   const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
@@ -24,6 +23,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTA
 const errors=[],metrics={};
 const context=await browser.newContext({viewport:{width:1440,height:900},deviceScaleFactor:1});
 const serveThree=async route=>{
+  if(built){errors.push('CDN request from packaged version');return route.abort();}
   const rel=new URL(route.request().url()).pathname.split('/three@0.187.0/')[1];
   if(!rel||rel.includes('..'))return route.abort();
   await route.fulfill({path:path.join(root,'node_modules/three',rel),contentType:'text/javascript'});
@@ -93,9 +93,21 @@ try{
   assert.equal(await page.evaluate(()=>window.__crystalWell.world.rim.children.length),10);
   assert.equal(await page.evaluate(()=>window.__crystalWell.world.dragon.userData.ready),true);
   assert.match(await page.evaluate(()=>window.__crystalWell.world.dragon.userData.source),/Grab3D/);
+  metrics.resources=await page.evaluate(()=>{
+    const q=window.__crystalWell;
+    return {target:[q.sideTarget.width,q.sideTarget.height],canvas:[q.renderer.domElement.width,q.renderer.domElement.height],
+      geometry:q.renderer.info.memory.geometries,textures:q.renderer.info.memory.textures,
+      modelTriangles:q.world.dragon.userData.triangles,contacts:q.world.dragon.userData.faceSamples,
+      webgl:q.renderer.getContext().getParameter(q.renderer.getContext().VERSION),
+      mode:matchMedia('(pointer: coarse)').matches?'touch':'desktop'};
+  });
   assert.equal(metrics.desktop.lives,3);assert.equal(metrics.desktop.lines,0);assert.equal(metrics.desktop.heldCue,true);
-  assert.equal(metrics.desktop.crystals,metrics.desktop.sideCrystals);assert.equal(metrics.desktop.score,'000000');
-  assert.ok(Math.abs(metrics.desktop.pixelRatio-Math.SQRT2)<1e-9);assert.match(metrics.desktop.fps,/\d+ FPS/);
+  assert.ok(metrics.desktop.crystals>0 && metrics.desktop.sideCrystals>0);
+  assert.ok(metrics.desktop.triangles<94757,'dual-view opening stays below 10% of b26f870');
+  assert.ok(metrics.desktop.draws<155);
+  assert.ok(await page.evaluate(()=>__crystalWell.world.dragon.userData.faceSamples===3359));
+  assert.equal(metrics.desktop.score,'000000');
+  assert.ok(Math.abs(metrics.desktop.pixelRatio-1)<1e-9);assert.match(metrics.desktop.fps,/\d+ FPS/);
   assert.equal(await page.locator('svg').count(),0);
   // All on-screen HUD artwork is geometry. HTML buttons supply only accessible hit areas.
   assert.equal(await page.evaluate(()=>[...document.querySelectorAll('button')].every(b=>b.children.length===0&&getComputedStyle(b).borderWidth==='0px')),true);
@@ -128,13 +140,19 @@ try{
       const neighbor=game.index(buried.ix,buried.iy,buried.k+1);
       game.grid[neighbor]=0;game.remaining--;world.removeCrystals([neighbor]);
       prepareBoth(performance.now()+501);
-      return {orbitReads,afterBreakReads:reads-orbitReads,openTop:buried.openPositive.z,
+      const topVisible=world.crystals.userData.order.includes(buried);
+      // Expose a side toward the second camera as well (at t=60 it faces -Y).
+      const id=game.index(buried.ix,buried.iy+1,buried.k);
+      game.grid[id]=0;game.remaining--;world.removeCrystals([id]);
+      prepareBoth(performance.now()+502);
+      return {orbitReads,afterBreakReads:reads-orbitReads,openTop:buried.openPositive.z,topVisible,
         exposedInBoth:[world.crystals,world.sideCrystals].every(mesh=>mesh.userData.order.includes(buried))};
     }finally{game.occupied=occupied;q.reset();q.freeze();q.refresh();}
   });
   assert.equal(metrics.surfaceCache.orbitReads,0);
   assert.ok(metrics.surfaceCache.afterBreakReads>0);
   assert.equal(metrics.surfaceCache.openTop,1);
+  assert.equal(metrics.surfaceCache.topVisible,true);
   assert.equal(metrics.surfaceCache.exposedInBoth,true);
   metrics.ballDepth=await page.evaluate(()=>{const q=window.__crystalWell,g=q.game;const radius=g.ball.radius;
     g.state='playing';g.ball.z=-8;q.refresh();const far=q.world.ball.scale.x;
@@ -142,6 +160,24 @@ try{
     return {far,near,radius,unchanged:g.ball.radius===radius,halo:q.world.ballHalo.scale.x,ghost:q.world.ghost.scale.x};});
   assert.ok(metrics.ballDepth.near/metrics.ballDepth.far>1.45);assert.equal(metrics.ballDepth.unchanged,true);
   await page.evaluate(()=>{const q=window.__crystalWell;q.reset();q.freeze();q.game.time=2.4;q.refresh();});
+  // Show a partially open field at the same camera angle as the opening shot.
+  await page.evaluate(()=>{
+    const q=window.__crystalWell,{game,world}=q;
+    const ids=world.records.filter(r=>Math.hypot(r.p.x,r.p.y)<6.6+.45*Math.sin(r.p.x*2+r.k)).map(r=>r.id);
+    for (const id of ids) game.grid[id]=0;
+    game.remaining-=ids.length;world.removeCrystals(ids);game.time=.65;
+    game.state='playing';Object.assign(game.ball,{x:-3,y:1,z:7,vz:6});
+    q.refresh();
+  });
+  await shot('opening-through-seal');
+  metrics.penumbra=await page.evaluate(()=>{
+    const q=window.__crystalWell,texture=q.world.coverage.image.data;
+    const center=texture[210],outer=texture[218];
+    q.reset();q.freeze();q.refresh();
+    return {center,outer,reset:q.world.shield.visible};
+  });
+  assert.equal(metrics.penumbra.center,0);
+  assert.ok(metrics.penumbra.outer>0&&metrics.penumbra.reset);
   // Screen-space aiming after substantial orbit.
   const xy=await page.evaluate(()=>{const q=window.__crystalWell;q.game.time=68;q.refresh();const V=q.topCamera.position.constructor,p=new V(2,-3,10.55).project(q.topCamera),r=document.querySelector('#main-panel').getBoundingClientRect();return {x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};});
   await page.mouse.move(xy.x,xy.y);const aim=await page.evaluate(()=>window.__crystalWell.game.shield);
@@ -209,10 +245,28 @@ try{
   assert.equal(await page.evaluate(()=>window.__crystalWell.hud.modal.visible),false);
   await page.evaluate(()=>{const q=window.__crystalWell;q.game.time+=3;q.world.update(0,q.game.time,.5);q.refresh();q.world.update(0,q.game.time,.5);});
   await page.waitForTimeout(150);await shot('dragon-rising');
+  await page.evaluate(()=>{const q=window.__crystalWell;q.game.time=q.game.wonAt+5.5;q.refresh();});
+  await shot('dragon-released');
+  metrics.release=await page.evaluate(()=>{
+    const {world,topCamera,sideCamera,hud}=window.__crystalWell;
+    const point=topCamera.position.clone(),model=world.dragon.userData.model.children[0];
+    const attr=model.geometry.attributes.position;
+    let maxExtent=0;
+    for(let i=0;i<attr.count;i++){
+      point.fromBufferAttribute(attr,i).applyMatrix4(model.matrixWorld).project(topCamera);
+      maxExtent=Math.max(maxExtent,Math.abs(point.x),Math.abs(point.y));
+    }
+    return {maxExtent,zoom:topCamera.zoom,shield:world.shield.visible,modal:hud.modal.visible};
+  });
+  assert.ok(metrics.release.maxExtent<.99&&metrics.release.zoom<.4);
+  assert.equal(metrics.release.shield,false);
+  assert.equal(metrics.release.modal,false);
   // Restore the full brick field for mobile composition checks.
   await page.setViewportSize({width:844,height:390});
   await page.evaluate(()=>{const q=window.__crystalWell;q.reset();q.game.time=.7;q.freeze();q.refresh();});
-  await page.waitForTimeout(350);await shot('landscape');
+  await page.waitForFunction(()=>window.__crystalWell.hud.width===844);
+  assert.ok(await page.evaluate(()=>__crystalWell.topCamera.zoom===1&&__crystalWell.world.shield.visible));
+  await shot('landscape');
   assert.equal(await page.evaluate(()=>{const q=__crystalWell,V=q.sideCamera.position.constructor;
     for(let i=0;i<128;i++){const a=i*Math.PI*2/128,p=new V(Math.cos(a)*11.9,Math.sin(a)*11.9,12.05).project(q.sideCamera);if(Math.abs(p.x)>.98||Math.abs(p.y)>.98)return false;}return true;}),true,'Full near-side rim stays inside the mobile secondary view');
   metrics.crystalSpacing=await page.evaluate(()=>{
@@ -271,11 +325,43 @@ try{
   assert.ok(mouth.rgb[0]-mouth.rgb[1]>85 && mouth.rgb[0]-mouth.rgb[2]>100, 'orange-red at the opening');
   assert.ok(seal.rgb[1]-seal.rgb[0]>100 && seal.rgb[1]-seal.rgb[2]>45, 'green at the first crystal bounce');
   assert.ok(dragon.rgb[2]-dragon.rgb[0]>95 && dragon.rgb[2]-dragon.rgb[1]>95, 'blue-violet at the dragon');
+  // Run a real first serve, including particle shaders and the event drain.
+  await page.evaluate(()=>{
+    const q=window.__crystalWell;q.reset();q.freeze();q.refresh();
+  });
+  await page.keyboard.press('Space');
+  await page.evaluate(()=>{
+    const q=window.__crystalWell;
+    for(let i=0;i<240 && !q.game.hits;i++)q.game.step(1/120);
+    q.unfreeze();q.resumeRendering();
+  });
+  await page.waitForFunction(()=>window.__crystalWell.world.crystals.material.uniforms.uStrike.value.w>0);
+  metrics.firstHit=await page.evaluate(()=>{
+    const q=window.__crystalWell;
+    q.suspendRendering();q.freeze();q.refresh();q.drawFrame();
+    return {hits:q.game.hits,bricks:q.game.remaining,points:q.renderer.info.render.points,
+      score:q.game.score,visible:q.world.records.filter(r=>r.alive).length};
+  });
+  assert.equal(metrics.firstHit.visible,metrics.firstHit.bricks);
+  assert.ok(metrics.firstHit.hits>0 && metrics.firstHit.points>0 && metrics.firstHit.score>0);
+  await shot('first-hit');
   await page.evaluate(()=>{const q=window.__crystalWell;q.reset();q.freeze();q.refresh();});
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);
   await shot('portrait');
   assert.equal(await page.evaluate(()=>window.__crystalWell.hud.portrait.visible),true);
   assert.equal(await page.evaluate(()=>window.__crystalWell.hud.content.visible),false);
+  if(built){
+    const requests=[];
+    page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
+    await page.goto(new URL('file://'+path.resolve('artifacts/CrystalWell.html')+'?qa=1&staticQA=1').href);
+    await page.setViewportSize({width:960,height:540});
+    await page.waitForFunction(()=>window.__crystalWell?.assetsReady&&window.__crystalWell.hud.width===960);
+    await page.evaluate(()=>{const q=window.__crystalWell;q.reset();q.refresh();q.drawFrame();});
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(()=>__crystalWell.game.state),'playing');
+    assert.deepEqual(requests,[],'standalone launch must not require network');
+    metrics.offline={launched:true,externalRequests:requests.length};
+  }
   await context.close();
   metrics.touchPad=await checkTouchPad(browser,gameUrl,threeUrl,serveThree,errors);
   assert.deepEqual(errors,[],'Browser/shader errors');

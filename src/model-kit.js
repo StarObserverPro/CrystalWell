@@ -15,7 +15,7 @@ export function polygon(points, depth = .2, bevel = .04) {
   points.forEach(([x, y], i) => i ? shape.lineTo(x, y) : shape.moveTo(x, y));
   shape.closePath();
   const g = new THREE.ExtrudeGeometry(shape, { depth, steps: 1, bevelEnabled: bevel > 0,
-    bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 3 });
+    bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 3 });
   g.translate(0, 0, -depth / 2); return g;
 }
 export function taperedCurve(points, radius, endRadius = 0, steps = 24, sides = 8) {

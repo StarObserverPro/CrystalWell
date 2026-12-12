@@ -1,46 +1,40 @@
 # 水晶之井 · Crystal Well
 
-A nearly wordless desktop / landscape-mobile 3D brick breaker. A giant Eastern crystal dragon is sealed under eight **solid layers of crystal bricks**. Catch the returning ball with a circular shield above the well, collect rising magic bubbles, and break the seal to release the dragon.
+An eight-layer 3D brick breaker for desktop and landscape touch screens. Guide a circular shield over the well, strike crystals, collect rising spells and free the dragon. The left view is for aiming. The right view shows how far the ball has to travel before it reaches you.
+
+![Opening view of the well and the dragon](docs/prism/entry.webp)
 
 ## Play
 
-The game is static: no account, API key, backend or build step. Serve the repository root over HTTP in a modern WebGL2 browser:
+Move over the well with the mouse, or use the arrow keys / WASD. Click or press **Space** to release the ball. **Esc** or **P** pauses, **R** restarts and **F** toggles the frame meter. On a phone, turn sideways and drag on the lower-right disc. Its center and rim map to the center and travel limit of the shield. Lift to launch a ball that was already held when the drag started.
+
+You have three lives. Cyan petals signal a new serve. Purple petals mean a bind pickup caught the ball. Both wait for your input. Ordinary shield hits rebound immediately. The ball looks warmer and larger as it approaches the opening.
+
+## Build and run
+
+Use Node.js 22 or 24 with npm. The release is static and needs a WebGL2 browser.
 
 ```bash
-python3 -m http.server 8000
+npm ci
+npm run build
+python3 -m http.server 8000 -d dist
 ```
 
-Open `http://localhost:8000`. Three.js `0.187.0` is pinned in the import map and loaded from jsDelivr; an initial internet connection is required. An offline distribution may vendor the same version and update the import map. Preserve `.openai/hosting.json` when deploying.
+Open [localhost:8000](http://localhost:8000). Deploy the complete `dist` directory together. The entry page, fingerprinted game bundle including Three.js and baked dragon have no external runtime dependencies. Keep `.openai/hosting.json` in the Site source.
 
-On a touchscreen, turn the device sideways and drag on the translucent disc in the lower right. Its center maps to the center of the left well, and its edge maps to the shield's travel limit. Drag in the direction you want the shield to move on screen, even as the camera orbits. The small ring in the disc follows the shield. Lift your finger to launch a ball you were already holding when you touched down.
+Run `npm run offline` to create `artifacts/CrystalWell.html`. This is a separate, self-contained edition you can open directly from disk. For development, serving the repository root also works. The unbundled entry loads Three.js 0.187.0 from jsDelivr.
 
-On desktop, move the mouse over the main view or use the arrow keys/WASD to move the shield. Click or press **Space** to launch. **Esc** or P pauses and resumes. R restarts. Portrait shows a rotating 3D phone prompt.
+## v0.7 · A seal of cut crystal
 
-Normal shield contact rebounds immediately. Only the purple bind pickup enables capture. New-life serves and captured balls both wait for explicit release: cyan crystal petals mean a new ball, purple petals mean a captured ball. A pulsing sculpted launch symbol marks the held state. Missing a ball briefly leaves the shield empty before a replacement appears. There are **three lives**.
+Light reaches the dragon as you clear columns of crystal. At the end, the main camera pulls back to follow the body while the second camera stays with the face. This version separates the original contact samples from the display mesh, filters exposed crystals for each camera and shades the cut facets in a single pass.
 
-## Current version: v0.6 — matte dragon and lighter rendering
+Read the [illustrated implementation notes and measurements (中文)](docs/PRISM.md) and the [gameplay contract](docs/DESIGN.md). Older revision notes describe their respective releases.
 
-The approved external sculpt now has a matte body, mane, horns and beard; only source-space eye regions retain gloss. A further **30° nose-down rotation about the actual across-ear axis** is applied to both the rendered face and its sampled collision proxy. The cameras frame the scene slightly closer without changing shield controls.
-
-The magical sea fills the visible ground plane instead of ending at a circular disk. Its visual radius is 256 units; collision remains confined to the original 9.72-unit well radius. The rim is **ten elongated, intergrown crystal segments** with irregular broad facets, replacing 26 separate pebbles.
-
-The low-value refraction system is removed completely: no background capture target, no refractive brick selection, no physical transmission prepass and no three-bounce prism loop. Single-pass reflections and cheap tinted thickness keep the crystal appearance. Fully enclosed bricks stay in physics but are not drawn until exposed. Pixel density, three lives, score, bubbles, depth-colored ball and all model HUD controls are preserved.
-
-See [v0.6 implementation/verification notes](docs/V06-MATTE-SEA-PERFORMANCE.md). Earlier visual revisions are historical, not current requirements.
-
-## Implementation
-
-`physics.js` is the deterministic collision kernel. Production uses `AdventureGame` in `gameplay.js` for lives, scoring, pickups and explicit serve/capture states. `refined-world.js` extends the existing instanced crystal renderer; `hud-3d.js` renders the model HUD with the same WebGL context. The external dragon remains the same 399,999-triangle sculpt; the ten rim segments share four lightweight materials, and bubbles/particles are pooled. Crystal optics are a stylized approximation, not per-crystal ray tracing.
-
-```bash
-npm run check
-npm test
-```
-
-These require Node but no npm dependencies. CI additionally installs the pinned Three.js and Playwright packages, runs a Chromium WebGL smoke test, and uploads screenshots plus `browser-report.json` as `visual-smoke`. CI uses SwiftShader; its FPS is **not** a desktop or phone hardware benchmark. Real-device performance still needs testing.
+- `src/physics.js` and `src/gameplay.js` handle collisions, score, pickups and serves.
+- `src/world.js` composes the field, well, sea, shield and dragon. `src/hud-3d.js` draws the model HUD in the same WebGL context.
+- `scripts/bake-dragon.mjs` rebuilds the lightweight display asset with `npm run bake:dragon`. Normal builds use the checked-in result.
+- Run `npm run check` and `npm test` for structure and gameplay. See the [browser checks](docs/PRISM.md#复测) for touch controls, screenshots and the offline release. Software rendering cannot predict phone frame rates.
 
 ## Assets
 
-The dragon is **not authored by this repository**. Source: [Grab3D Chinese Dragon](https://grab3d.com/models/creatures/chinese-dragon/), CC0-1.0, with the publisher's AI-assisted origin retained in `assets/dragon/provenance.json`. The exact source GLB and license are checked in; runtime does not depend on the asset publisher. Model failure is explicit and blocks launch rather than reverting to the rejected generated dragon. `scripts/vendor-dragon.py` records the one-time import procedure.
-
-Other game models, symbols and textures are generated by this repository. Three.js is a third-party MIT-licensed dependency. The detailed dragon mesh is separate from a coarse collision height field sampled from the actual imported sculpt. The software-renderer test screenshots are visual checks, not real-device performance benchmarks.
+The original [Grab3D Chinese Dragon](https://grab3d.com/models/creatures/chinese-dragon/) is licensed CC0-1.0. The [provenance record](assets/dragon/provenance.json) retains the publisher's AI-assisted origin. The repository includes the source GLB, [license](assets/dragon/LICENSE.txt), import procedure and derived `serpent.glb`. A model load failure blocks launch with an error. Other models, symbols and textures are generated in this project. Three.js is MIT-licensed. Both forms of the release include the notices.
